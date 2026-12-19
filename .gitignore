@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+coverage/
+*.tsbuildinfo
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Agent runtime state
+.omega/
+.tirion/
+
+# Local databases
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+
+# Temporary files and runtime artifacts
+tmp/
+temp/
+runtime/
+logs/
+*.log
+
+# Approved hackathon evidence
+!evidence/**/*.log
+!runs/night-shift.log
+
+# Operating system files
+.DS_Store
+Thumbs.db
