@@ -77,6 +77,14 @@ npm.cmd run repair:apply -- <proposal-id>
 
 This command makes no model request. It revalidates the saved proposal and source hash, then makes one deterministic edit to a copy of the worker. The candidate source, unified diff, and manifest are written to `runtime/repair-candidates/<proposal-id>/`. The original is not edited. Existing candidate directories are never overwritten, including partial directories from an interrupted write. A manifest marks a completed application, not a verified repair: `candidateApplied` is `true` and `repairVerified` is `false`. The candidate preserves the original imports for review and is not run from the artifact directory.
 
+## Step 2.11.6: independently verify a candidate
+
+```powershell
+npm.cmd run repair:verify -- <candidate-id>
+```
+
+On Node.js 24, the verifier checks the saved proposal, manifest, both source hashes, exact source transformation, and unified diff before staging the fixture and trusted support modules in a temporary runtime directory. It runs both S01/S02 rehearsals and five regression checks without a model call. The invalid-job check exercises the existing Zod input boundary, not worker-side validation. Each completed run writes a separate `verification-*.json` report next to the candidate; the original application manifest is unchanged. A PASS verifies only the synthetic fixture candidate, not a deployed repair.
+
 ## License
 
 RehearsalOps is licensed under the MIT License.

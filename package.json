@@ -10,7 +10,8 @@
     "omega:workflow": "tsx src/orchestrator/workflow-cli.ts",
     "tirion:smoke": "tsx src/integrations/tirion/smoke.ts",
     "repair:propose": "tsx src/repair/cli.ts",
-    "repair:apply": "tsx src/repair/apply-cli.ts"
+    "repair:apply": "tsx src/repair/apply-cli.ts",
+    "repair:verify": "tsx src/repair/verify-cli.ts"
   },
   "repository": {
     "type": "git",
