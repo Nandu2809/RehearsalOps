@@ -138,9 +138,7 @@ async function rehearse(runtime: string, original: Buffer, candidate: Buffer, ro
   } finally { await rm(temp, { recursive: true, force: true }); }
 }
 
-export async function verifyCandidate(workspace: string, id: string) {
-  const startedAt = new Date().toISOString();
-  const start = performance.now();
+export async function validateCandidateArtifacts(workspace: string, id: string) {
   if (!z.uuid().safeParse(id).success || id !== id.toLowerCase()) throw new Error("Invalid candidate ID");
   const root = await realpath(workspace);
   const read = async (...parts: string[]) => readFile(await checked(root, parts, true));
@@ -160,6 +158,13 @@ export async function verifyCandidate(workspace: string, id: string) {
   if (!candidate.equals(expected) || recorded.before !== change.before || recorded.after !== change.after ||
       recorded.originalLine !== change.originalLine || recorded.candidateLine !== change.candidateLine) throw new Error("Unexpected candidate transformation");
   if (!diff.equals(await read(...directory, "candidate.diff"))) throw new Error("Candidate diff mismatch");
+  return { root, original, candidate, originalSourceSha256, candidateSourceSha256, sourceDiff: diff.toString("utf8"), manifest };
+}
+
+export async function verifyCandidate(workspace: string, id: string) {
+  const startedAt = new Date().toISOString();
+  const start = performance.now();
+  const { root, original, candidate, originalSourceSha256, candidateSourceSha256 } = await validateCandidateArtifacts(workspace, id);
   const results = await rehearse(await checked(root, ["runtime"], false), original, candidate, root);
   const invariantViolations = verificationViolations(results.baselineResults, results.candidateResults, results.regressionResults);
   const passed = invariantViolations.length === 0;

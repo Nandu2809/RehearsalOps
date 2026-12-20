@@ -40,7 +40,7 @@ async function requireStore(directory: string) {
 
 // A separate database holds only the OS-backed writer lock. The checkpoint and journal
 // writers must be able to commit independently. SQLite releases the lock on process death.
-async function exclusively<T>(directory: string, body: () => Promise<T>): Promise<T> {
+export async function exclusively<T>(directory: string, body: () => Promise<T>): Promise<T> {
   const lock = new DatabaseSync(join(directory, "execution-lock.sqlite"));
   try {
     try {
@@ -57,7 +57,7 @@ async function exclusively<T>(directory: string, body: () => Promise<T>): Promis
   }
 }
 
-async function withStore<T>(file: string, body: (store: SqliteWorkflowRunStore) => Promise<T>, existing = false) {
+export async function withStore<T>(file: string, body: (store: SqliteWorkflowRunStore) => Promise<T>, existing = false) {
   if (existing) {
     const probe = new DatabaseSync(file, { readOnly: true });
     try {

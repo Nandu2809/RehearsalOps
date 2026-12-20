@@ -85,6 +85,18 @@ npm.cmd run repair:verify -- <candidate-id>
 
 On Node.js 24, the verifier checks the saved proposal, manifest, both source hashes, exact source transformation, and unified diff before staging the fixture and trusted support modules in a temporary runtime directory. It runs both S01/S02 rehearsals and five regression checks without a model call. The invalid-job check exercises the existing Zod input boundary, not worker-side validation. Each completed run writes a separate `verification-*.json` report next to the candidate; the original application manifest is unchanged. A PASS verifies only the synthetic fixture candidate, not a deployed repair.
 
+## Step 2.11.7: durable Omega–Tirion repair
+
+From PowerShell, with local Ollama running `qwen3:1.7b` and a trusted Tirion installation already configured for structured output:
+
+```powershell
+$env:REHEARSALOPS_TIRION_EXECUTABLE = (Get-Command tirion -CommandType Application).Source; npm.cmd run omega:repair -- start
+```
+
+The CLI prints a storage ID before running. Use `npm.cmd run omega:repair -- inspect <id>` to inspect checkpoint history or `npm.cmd run omega:repair -- resume <id>` to continue an interrupted run. The native Omega SQLite checkpointer, execution lock, and durable tool journal are stored in `runtime/omega-repairs/<id>/`. Proposal and candidate files retain their existing locations. Completed work is not dispatched again. A reservation without a matching completed checkpoint blocks replay of the affected model or artifact-writing stage; inspect these runs rather than deleting the reservation. Recovery is for process interruption on a local filesystem, not a power-loss guarantee.
+
+Only deterministic candidate verification can mark this synthetic fixture candidate as verified. A PASS means awaiting human review, not merged or deployed. AI reviews are advisory text. The report includes the Tirion receipt with its available token and estimated cost accounting.
+
 ## License
 
 RehearsalOps is licensed under the MIT License.
