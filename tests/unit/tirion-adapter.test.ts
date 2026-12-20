@@ -79,6 +79,26 @@ describe("controlled Tirion adapter (mocked subprocess; no provider calls)", () 
     expect(child.kill).not.toHaveBeenCalled();
   });
 
+  test("uses fixed schema flags and accepts the native object without a text answer", async () => {
+    const schema = { type: "object", properties: { choice: { type: "string" } } };
+    const structured = createTirionAdapter({ executablePath, workingDirectory, outputSchema: schema });
+    const run = structured.run("Synthetic structured test");
+    expect(spawn.mock.calls[0]?.[1].slice(-4)).toEqual([
+      "--output-schema", JSON.stringify(schema), "--output-schema-retries", "0",
+    ]);
+    child.finish({ ...receipt(), final_text: undefined, structured_output: { choice: "synthetic" } });
+    await expect(run).resolves.toMatchObject({ structuredOutput: { choice: "synthetic" } });
+  });
+
+  test.each([{}, { structured_output: { choice: "synthetic" }, structured_output_error: "failure" }])(
+    "rejects a native structured response without a clean structured result (%j)", async (fields) => {
+      const structured = createTirionAdapter({ executablePath, workingDirectory, outputSchema: { type: "object" } });
+      const run = structured.run("Synthetic structured test");
+      child.finish({ ...receipt(), ...fields });
+      await expect(run).rejects.toMatchObject({ code: "invalid-structured-result" });
+    },
+  );
+
   test.each([
     ["incorrect answer", { ...receipt(), final_text: "different" }, 0, "unexpected-answer"],
     ["invalid JSON", "not JSON", 0, "invalid-json"],

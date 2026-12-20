@@ -2,11 +2,12 @@ import { spawn } from "node:child_process";
 import { TextDecoder } from "node:util";
 
 export type TirionErrorCode = "configuration" | "invalid-prompt" | "spawn" | "io" | "timeout" |
-  "cancelled" | "output-limit" | "invalid-json" | "invalid-result" | "exit" | "security" | "unexpected-answer";
+  "cancelled" | "output-limit" | "invalid-json" | "invalid-result" | "invalid-structured-result" |
+  "exit" | "security" | "unexpected-answer";
 
 export class TirionAdapterError extends Error {
-  constructor(readonly code: TirionErrorCode) {
-    super(`Tirion adapter: ${code}`);
+  constructor(readonly code: TirionErrorCode, field?: string) {
+    super(`Tirion adapter: ${code}${field ? ` (${field})` : ""}`);
     this.name = "TirionAdapterError";
   }
 }
@@ -19,7 +20,8 @@ const args = Object.freeze([
 ]);
 const streamLimit = 64 * 1024;
 
-export function runProcess(executable: string, cwd: string, prompt: string, timeoutMs: number, signal?: AbortSignal) {
+export function runProcess(executable: string, cwd: string, prompt: string, timeoutMs: number,
+  signal?: AbortSignal, outputSchema?: string) {
   return new Promise<{ stdout: string; exitCode: number }>((resolve, reject) => {
     if (signal?.aborted) {
       reject(new TirionAdapterError("cancelled"));
@@ -27,7 +29,9 @@ export function runProcess(executable: string, cwd: string, prompt: string, time
     }
     let child;
     try {
-      child = spawn(executable, args, { cwd, shell: false, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+      const invocation = outputSchema === undefined ? args :
+        [...args, "--output-schema", outputSchema, "--output-schema-retries", "0"];
+      child = spawn(executable, invocation, { cwd, shell: false, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
     } catch {
       reject(new TirionAdapterError("spawn"));
       return;

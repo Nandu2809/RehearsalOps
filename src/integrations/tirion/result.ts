@@ -24,7 +24,9 @@ const receiptSchema = z.object({
   outcome: z.object({ status: z.string() }),
   exit_code: count,
   exit_classification: z.string(),
-  final_text: z.string().trim().min(1),
+  final_text: z.string().trim().nullish(),
+  structured_output: z.unknown().optional(),
+  structured_output_error: z.unknown().optional(),
   tools: z.strictObject({ calls: count, successes: count, errors: count, denials: count }),
   permissions: z.strictObject({ mode: z.string(), auto_approved: count, denied: count }),
   provider: identity,
@@ -42,11 +44,16 @@ const receiptSchema = z.object({
   usage: z.object({ turn: usageCounts.nullish(), session: usageCounts.nullish() }).optional(),
 });
 
-export function validateResult(stdout: string, exitCode: number) {
+export function validateResult(stdout: string, exitCode: number, requireStructuredOutput: boolean) {
   let parsed: unknown;
   try { parsed = JSON.parse(stdout); } catch { throw new TirionAdapterError("invalid-json"); }
   const result = receiptSchema.safeParse(parsed);
-  if (!result.success) throw new TirionAdapterError("invalid-result");
+  if (!result.success) {
+    const field = result.error.issues[0]?.path[0];
+    // Expose only a known top-level field name, never received values or unknown keys.
+    throw new TirionAdapterError("invalid-result", typeof field === "string" && Object.hasOwn(receiptSchema.shape, field)
+      ? field : undefined);
+  }
   const r = result.data;
   if (exitCode !== 0 || r.exit_code !== exitCode || r.outcome.status !== "completed" ||
       r.exit_classification !== "success") throw new TirionAdapterError("exit");
@@ -61,8 +68,14 @@ export function validateResult(stdout: string, exitCode: number) {
   // A fresh adapter session runs one prompt. Prefer its turn usage; never add turn and session totals together.
   const { estimated_usd_micros, subscription_covered_usd_micros, provider_request_attempts, ...tokens } =
     r.usage?.turn ?? r.usage?.session ?? {};
+  const structured = requireStructuredOutput ? z.record(z.string(), z.unknown()).safeParse(r.structured_output) : undefined;
+  if (requireStructuredOutput && (!structured?.success || r.structured_output_error != null)) {
+    throw new TirionAdapterError("invalid-structured-result");
+  }
+  if (!requireStructuredOutput && !r.final_text) throw new TirionAdapterError("invalid-result");
   return {
-    answer: r.final_text,
+    answer: r.final_text ?? "",
+    structuredOutput: structured?.data,
     evidence: {
       schemaVersion: r.schema_version,
       sessionId: r.session_id,

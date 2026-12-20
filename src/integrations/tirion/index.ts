@@ -10,6 +10,8 @@ export interface TirionHostConfig {
   executablePath: string;
   /** Absolute path to the trusted workspace containing only synthetic project data. */
   workingDirectory: string;
+  /** Optional trusted host-owned inline Tirion JSON Schema, never supplied by the model. */
+  outputSchema?: Record<string, unknown>;
 }
 
 export interface TirionRunOptions {
@@ -23,10 +25,21 @@ function trustedPath(value: string) {
     (process.platform !== "win32" || /^[A-Za-z]:[/\\]/.test(value));
 }
 
-export function createTirionAdapter({ executablePath, workingDirectory }: TirionHostConfig) {
+export function createTirionAdapter({ executablePath, workingDirectory, outputSchema }: TirionHostConfig) {
   if (!trustedPath(executablePath) || !trustedPath(workingDirectory) ||
       (process.platform === "win32" && !/\.exe$/i.test(executablePath))) {
     throw new TirionAdapterError("configuration");
+  }
+  let inlineSchema: string | undefined;
+  if (outputSchema !== undefined) {
+    try {
+      inlineSchema = JSON.stringify(outputSchema);
+      if (!inlineSchema?.startsWith("{") || Buffer.byteLength(inlineSchema, "utf8") > 8192) {
+        throw new TirionAdapterError("configuration");
+      }
+    } catch {
+      throw new TirionAdapterError("configuration");
+    }
   }
   return Object.freeze({
     async run(prompt: string, { signal, expectedAnswer }: TirionRunOptions = {}) {
@@ -37,13 +50,14 @@ export function createTirionAdapter({ executablePath, workingDirectory }: Tirion
       const startedAt = new Date().toISOString();
       const start = performance.now();
       const { stdout, exitCode } = await runProcess(executablePath, workingDirectory,
-        `Synthetic RehearsalOps task:\n${prompt}`, 95_000, signal);
-      const result = validateResult(stdout, exitCode);
+        `Synthetic RehearsalOps task:\n${prompt}`, 95_000, signal, inlineSchema);
+      const result = validateResult(stdout, exitCode, inlineSchema !== undefined);
       if (expectedAnswer !== undefined && result.answer !== expectedAnswer) {
         throw new TirionAdapterError("unexpected-answer");
       }
       return {
         answer: result.answer, // Untrusted model text; not included in the evidence or printed by the smoke command.
+        ...(result.structuredOutput !== undefined && { structuredOutput: result.structuredOutput }),
         evidence: {
           ...result.evidence,
           startedAt,

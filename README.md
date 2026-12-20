@@ -45,6 +45,38 @@ The hold occurs before verification begins work and after the reference checkpoi
 
 **Replay and limits.** A node committed in a checkpoint is not executed again. A crash after a node starts but before its superstep snapshot commits can repeat uncheckpointed work, including a model request. Omega can reuse a committed tool-journal result for the same slot; an uncertain non-idempotent call can be refused rather than repeated. This is process-crash recovery on a local filesystem, not a guarantee against power loss, disk damage, or exactly-once external effects. A crash before the first checkpoint is not resumable. If the final node was checkpointed but Omega had not yet finalized the run, resume refuses to fall back to an earlier checkpoint and replay it. No graph-compatibility checks are bypassed.
 
+## Step 2.11.3: controlled Tirion adapter
+
+The adapter in `src/integrations/tirion/` runs a single synthetic prompt through an installed Tirion CLI. It takes an absolute executable path and working directory from trusted host configuration; neither comes from the prompt or model output. It returns a validated, untrusted answer separately from an allowlisted execution receipt. It is not wired into the Omega rehearsal graph and does not edit code.
+
+Run the live smoke test from a regular PowerShell terminal with Tirion 0.5.0.983 already configured and authenticated:
+
+```powershell
+$env:REHEARSALOPS_TIRION_EXECUTABLE = (Get-Command tirion -CommandType Application).Source
+npm.cmd run tirion:smoke
+```
+
+Verify that the resolved executable is your trusted local installation before running it. The smoke uses only a synthetic marker prompt and the existing configured model route; it may consume provider usage and requires Tirion to write to its normal local session store. It prints the marker and sanitized evidence, not raw stdout, stderr, environment, or arbitrary model text. The adapter permits no tools, subagents, automatic memory saving, or approval bypass; it uses a 90-second CLI timeout and a 95-second parent deadline, captures at most 64 KiB per output stream, and does not retry. Missing accounting data is not treated as zero cost. Do not send secrets or private data through this adapter.
+
+## Step 2.11.4: structured repair proposal
+
+```powershell
+$env:REHEARSALOPS_TIRION_EXECUTABLE = (Get-Command tirion -CommandType Application).Source
+npm.cmd run repair:propose
+```
+
+Use a trusted installed Tirion and an already configured model route supporting `--output-schema`. The CLI sends only the synthetic defective declaration, service contract, and real S01/S02 defective-worker rehearsal results. It requires Tirion's native structured result, disables schema retries, and independently validates the proposal against a closed vocabulary of idempotency changes and checks. The proposal is bound to the SHA-256 of the worker file, and the file is checked again before acceptance. The corrected declaration is not sent.
+
+Accepted proposals and sanitized execution receipts are saved to `runtime/repair-proposals/` (Git-ignored). Expected improvements and suggested checks are not verified outcomes: no changes are applied or executed and `repairPerformed` stays `false`.
+
+## Step 2.11.5: apply a saved proposal to a separate candidate
+
+```powershell
+npm.cmd run repair:apply -- <proposal-id>
+```
+
+This command makes no model request. It revalidates the saved proposal and source hash, then makes one deterministic edit to a copy of the worker. The candidate source, unified diff, and manifest are written to `runtime/repair-candidates/<proposal-id>/`. The original is not edited. Existing candidate directories are never overwritten, including partial directories from an interrupted write. A manifest marks a completed application, not a verified repair: `candidateApplied` is `true` and `repairVerified` is `false`. The candidate preserves the original imports for review and is not run from the artifact directory.
+
 ## License
 
 RehearsalOps is licensed under the MIT License.
