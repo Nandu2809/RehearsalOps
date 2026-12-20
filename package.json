@@ -5,7 +5,8 @@
   "scripts": {
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "omega:smoke": "tsx src/orchestrator/omega-smoke.ts"
   },
   "repository": {
     "type": "git",
@@ -20,6 +21,7 @@
   },
   "homepage": "https://github.com/Nandu2809/RehearsalOps#readme",
   "dependencies": {
+    "@future-agi/omega-core": "1.8.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
