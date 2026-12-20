@@ -7,7 +7,8 @@
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit",
     "omega:smoke": "tsx src/orchestrator/omega-smoke.ts",
-    "omega:workflow": "tsx src/orchestrator/workflow-cli.ts"
+    "omega:workflow": "tsx src/orchestrator/workflow-cli.ts",
+    "tirion:smoke": "tsx src/integrations/tirion/smoke.ts"
   },
   "repository": {
     "type": "git",
