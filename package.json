@@ -1,0 +1,32 @@
+{
+  "name": "rehearsalops",
+  "version": "0.1.0",
+  "description": "Autonomous overnight reliability rehearsal agents for background software jobs.",
+  "scripts": {
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "typecheck": "tsc --noEmit"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Nandu2809/RehearsalOps.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/Nandu2809/RehearsalOps/issues"
+  },
+  "homepage": "https://github.com/Nandu2809/RehearsalOps#readme",
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@vitest/coverage-v8": "5.1.2",
+    "tsx": "4.23.16",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}
