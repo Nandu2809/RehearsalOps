@@ -1,8 +1,11 @@
 import {
   agent, agentStep, createOmega, createOllamaChatProvider, defineWorkflow,
-  inputStep, outputStep, tool, toolStep,
-  type AgentWorkflowRunOutput, type ModelProvider,
+  FileOmegaDurableTaskJournalStore, inputStep, outputStep, tool, toolStep,
+  type AgentWorkflowRunOutput, type ModelProvider, type OmegaWorkflowRunOptions,
+  type RuntimeJournalOptions,
 } from "@future-agi/omega-core";
+import { randomUUID } from "node:crypto";
+import { resolve } from "node:path";
 import { z } from "zod";
 
 import { NotificationJobSchema } from "../contracts/notification.js";
@@ -10,6 +13,9 @@ import { correctedNotificationWorker, defectiveNotificationWorker } from "../eng
 import { runNotificationRehearsal } from "../engine/rehearsal.js";
 
 const scenario = z.enum(["S01", "S02"]);
+export const workflowRuntimeDirectory = resolve("runtime", "omega-workflows");
+export const rehearsalWorkflowId = "notification-reliability-rehearsal";
+export const rehearsalModel = "qwen3:1.7b";
 const scenarioInput = z.object({ scenarioId: scenario });
 const recommendation = z.string().trim().min(1);
 const evidence = z.object({
@@ -31,7 +37,7 @@ const graphOutput = z.object({
 });
 
 const agentNames = { diagnosis: "Diagnosis Agent", verification: "Verification Agent" } as const;
-const stepIds = ["input", "validate", "baseline", "diagnosis", "reference", "verification", "report"] as const;
+export const stepIds = ["input", "validate", "baseline", "diagnosis", "reference", "verification", "report"] as const;
 
 function buildWorkflow(model: string) {
   const validate = tool({
@@ -60,6 +66,7 @@ function buildWorkflow(model: string) {
     diagnosis: "{{nodes.diagnosis.content}}",
   };
   return defineWorkflow({
+    id: rehearsalWorkflowId,
     name: "Notification reliability rehearsal",
     steps: [
       inputStep(stepIds[0]),
@@ -112,15 +119,28 @@ export interface RehearsalWorkflowOptions {
   timeoutMs?: number;
 }
 
-export async function runRehearsalWorkflow(scenarioId: string, options: RehearsalWorkflowOptions = {}) {
+export async function runRehearsalWorkflow(
+  scenarioId: string,
+  options: RehearsalWorkflowOptions = {},
+  persistence?: Pick<OmegaWorkflowRunOptions, "checkpointer" | "threadId" | "metadata" | "onEvent"> & {
+    journal: RuntimeJournalOptions;
+  },
+) {
   const numCtx = z.number().int().min(1024).max(32768).parse(options.numCtx ?? 4096);
   const timeoutMs = z.number().int().min(1).max(300_000).parse(options.timeoutMs ?? 120_000);
   const provider = options.provider ?? createOllamaChatProvider({
-    model: "qwen3:1.7b", numCtx, think: false, totalTimeoutMs: timeoutMs,
+    model: rehearsalModel, numCtx, think: false, totalTimeoutMs: timeoutMs,
     options: { num_predict: 384 },
   });
-  const app = createOmega({ providers: [provider], askAgents: false, maxTurns: 1, modelRetry: false });
+  const { journal, ...checkpointOptions } = persistence ?? {
+    journal: {
+      store: new FileOmegaDurableTaskJournalStore(resolve(workflowRuntimeDirectory, "ad-hoc-tool-journal.json")),
+      runId: randomUUID(),
+    },
+  };
+  const app = createOmega({ providers: [provider], journal, askAgents: false, maxTurns: 1, modelRetry: false });
   const run = await app.runWorkflow(buildWorkflow(provider.id), { scenarioId }, {
+    ...checkpointOptions,
     maxConcurrency: 1, maxSupersteps: stepIds.length, signal: AbortSignal.timeout(timeoutMs),
   });
   const execution = executionMetadata(run, scenarioId);

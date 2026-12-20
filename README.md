@@ -1,4 +1,50 @@
 RehearsalOps is an open-source overnight AI agent system for rehearsing and verifying background job reliability. It uses Tirion for development and Omega for agent orchestration. The project is currently under development.
+
+## Step 2.10: durable rehearsal workflows
+
+Use Node.js 22.18+ and a local Ollama server with `qwen3:1.7b` installed. The workflow uses a 4096-token context, one concurrent node, and advisory-only agents (`repairPerformed: false`).
+
+```powershell
+npm.cmd run omega:workflow -- S01
+npm.cmd run omega:workflow -- start S02
+npm.cmd run omega:workflow -- inspect <checkpoint-id>
+npm.cmd run omega:workflow -- resume <checkpoint-id>
+```
+
+`start` (also the original `S01`/`S02` shorthand) prints a checkpoint ID to stderr before starting and a JSON report to stdout on success. Resume uses the saved scenario, not a new argument. The checkpoint ID locates the local folder and is distinct from Omega's original `runId`. The resumed report preserves `runId` and shows `resumedExecutionId`; `inspect` shows the checkpoint history and Omega continuation records. Omega represents an interrupted in-progress record as `failed` with an internal running marker; terminal failures without that marker are not automatically retried.
+
+Omega's synchronous checkpointer writes each superstep to `runtime/omega-workflows/<checkpoint-id>/runs.sqlite`. Its durable tool journal is `tool-journal.json` in that directory. `execution-lock.sqlite` is a separate SQLite writer lock held throughout a start or resume, released by the OS on process death. Do not delete or replace these files while a process is running. Runtime evidence is local and ignored by Git; do not copy it into tracked files. The non-CLI, unsaved workflow function uses `runtime/omega-workflows/ad-hoc-tool-journal.json` but does not keep resumable workflow checkpoints.
+
+### Reproduce a real process interruption (PowerShell)
+
+With local Ollama already running and the model available (`ollama list`), run from the project root:
+
+```powershell
+Set-Location C:\Users\NANDU\Projects\RehearsalOps
+$demo = Join-Path (New-Item -ItemType Directory -Force runtime).FullName ([guid]::NewGuid().ToString())
+New-Item -ItemType Directory $demo | Out-Null
+$stdout = Join-Path $demo 'start.stdout.log'
+$stderr = Join-Path $demo 'start.stderr.log'
+$p = Start-Process node -ArgumentList '--import','tsx','src/orchestrator/workflow-cli.ts','start','S01','--hold-before-verification' -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+$deadline = (Get-Date).AddMinutes(3)
+do {
+    Start-Sleep -Milliseconds 250
+    $p.Refresh()
+    $log = Get-Content $stderr -Raw
+    if ($p.HasExited -or (Get-Date) -gt $deadline) { throw "Recovery hold not reached. See $stderr" }
+} until ($log -match 'Recovery hold:')
+$id = [regex]::Match($log, '(?m)^checkpointId=([0-9a-f-]+)').Groups[1].Value
+npm.cmd run omega:workflow -- inspect $id
+Stop-Process -Id $p.Id -Force
+$p.WaitForExit()
+npm.cmd run omega:workflow -- resume $id
+npm.cmd run omega:workflow -- inspect $id
+```
+
+The hold occurs before verification begins work and after the reference checkpoint is committed. The final report should have baseline `FAIL`, reference `PASS`, and `repairPerformed: false`. Repeat with `S02` if desired. The automated crash tests use a deterministic **mock provider**, not Ollama.
+
+**Replay and limits.** A node committed in a checkpoint is not executed again. A crash after a node starts but before its superstep snapshot commits can repeat uncheckpointed work, including a model request. Omega can reuse a committed tool-journal result for the same slot; an uncertain non-idempotent call can be refused rather than repeated. This is process-crash recovery on a local filesystem, not a guarantee against power loss, disk damage, or exactly-once external effects. A crash before the first checkpoint is not resumable. If the final node was checkpointed but Omega had not yet finalized the run, resume refuses to fall back to an earlier checkpoint and replay it. No graph-compatibility checks are bypassed.
+
 ## License
 
 RehearsalOps is licensed under the MIT License.
