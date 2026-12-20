@@ -97,6 +97,24 @@ The CLI prints a storage ID before running. Use `npm.cmd run omega:repair -- ins
 
 Only deterministic candidate verification can mark this synthetic fixture candidate as verified. A PASS means awaiting human review, not merged or deployed. AI reviews are advisory text. The report includes the Tirion receipt with its available token and estimated cost accounting.
 
+## Step 2.12: SonarQube Cloud quality gate
+
+1. Import `Nandu2809/RehearsalOps` in SonarQube Cloud under organization `nandu2809` with project key `Nandu2809_RehearsalOps`. Select GitHub Actions (CI-based analysis) and turn off automatic analysis for this project. Keep the Sonar way quality gate unchanged.
+2. In GitHub, configure the repository Actions secret `SONAR_TOKEN` using a SonarQube Cloud token authorized to analyze this project. Only the scan step receives the secret. Do not put it in files or logs.
+3. After an authorized push to `main`, check **Actions → Repository quality**. The workflow can also be dispatched manually once available. It uses Ubuntu, Node.js 24, and full Git history. It installs locked dependencies, typechecks, runs the full offline regression suite, requires nonempty LCOV, then scans `src` as production and `tests` as tests. A failed gate or a gate wait exceeding 300 seconds fails the job. CI tests do not require Ollama, Tirion, or model credentials.
+
+Reproduce the checks locally with Node.js 24 (`npm.cmd` on Windows):
+
+```sh
+npm ci
+npm run typecheck
+npm run test:coverage:ci
+```
+
+The CI coverage command writes `coverage/lcov.info` for Sonar and `coverage/coverage-summary.json` for local review, and prints a text summary. It enables Vitest 5.1.2's V8 subprocess attachment because the durability tests fork Node workers. A forcibly terminated child may not flush coverage; native TypeScript loaded in a child may also trigger coverage remapping warnings. Neither limitation changes the test assertions.
+
+The quality gate assesses the repository, including the intentionally defective baseline fixture. It does not apply a repair or replace independent synthetic candidate verification (`npm run repair:verify -- <candidate-id>`). Likewise, a passing synthetic candidate does not establish that the repository passes its Sonar gate.
+
 ## License
 
 RehearsalOps is licensed under the MIT License.

@@ -5,6 +5,7 @@
   "scripts": {
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "test:coverage:ci": "vitest run --coverage --coverage.provider=v8 --coverage.autoAttachSubprocess --coverage.include=src/**/*.ts --coverage.reporter=lcov --coverage.reporter=text --coverage.reporter=json-summary",
     "typecheck": "tsc --noEmit",
     "omega:smoke": "tsx src/orchestrator/omega-smoke.ts",
     "omega:workflow": "tsx src/orchestrator/workflow-cli.ts",
