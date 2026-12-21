@@ -1,5 +1,22 @@
 RehearsalOps is an open-source overnight AI agent system for rehearsing and verifying background job reliability. It uses Tirion for development and Omega for agent orchestration. The project is currently under development.
 
+## Step 2.13: night shifts
+
+Use Node.js 24 as in CI. For live repairs, start local Ollama with `qwen3:1.7b` available and set `REHEARSALOPS_TIRION_EXECUTABLE` to the trusted installed binary. No Docker is required. Do not run other heavy jobs on the same laptop during a shift.
+
+```powershell
+npm.cmd run nightshift -- start
+npm.cmd run nightshift -- inspect <shift-id>
+npm.cmd run nightshift -- resume <shift-id>
+npm.cmd run nightshift -- start --offline
+```
+
+Live defaults are **six hours**, a **15-minute interval**, **one repair attempt**, and **four model requests**. Override them with `--duration-ms`, `--interval-ms`, `--max-repair-attempts`, and `--max-model-requests` on `start` only. Durations and intervals are integer milliseconds (at least 100 ms, at most six hours); the interval must fit within the shift with no more than 720 planned cycles. Attempts are limited to 0–10 and model requests to 0–40. `--offline` defaults to a real two-second window at 500 ms intervals, requires both budgets to be zero, and does not launch Ollama or Tirion. It runs real deterministic baselines without creating a candidate.
+
+Each cycle runs S01/S02. Only the known synthetic idempotency failure is eligible for repair, once per shift per failure fingerprint. Each dispatched repair reserves its full budget of four (two local Omega agent calls and Tirion's existing two-request cap). Reservations are never credited back after failure or restart. A completed repair records observed request and cost data where available; a reservation is an upper bound, not proof of usage. Subsequent cycles independently recheck the verified candidate and leave it awaiting human review. No merges or deployment are performed.
+
+`start` prints the shift ID to stderr after committing its initial state. Inspect reads `runtime/night-shifts/<shift-id>/shift.sqlite`; times are epoch milliseconds, and gaps in cycle slots indicate missed intervals. A separate SQLite writer lock prevents simultaneous night shifts in the same workspace and releases on process exit. The scheduler skips missed intervals rather than replaying them. A workflow gets only the remaining shift time (and still has its own five-minute cap). An already-dispatched local verification may finish slightly after the deadline; the recorded finish time reflects that. Ctrl+C or SIGTERM requests shutdown and leaves an idle shift paused; resume keeps its original deadline. If a repair was interrupted, the scheduler first inspects the original Omega run and delegates any continuation to Omega's checkpoint and replay guards. Missing or ambiguous recovery evidence is recorded as `needs-inspection`; inspect the shift and then `npm.cmd run omega:repair -- inspect <repair-run-id>` rather than launching a replacement. Shift state omits raw provider logs and credentials.
+
 ## Step 2.10: durable rehearsal workflows
 
 Use Node.js 22.18+ and a local Ollama server with `qwen3:1.7b` installed. The workflow uses a 4096-token context, one concurrent node, and advisory-only agents (`repairPerformed: false`).

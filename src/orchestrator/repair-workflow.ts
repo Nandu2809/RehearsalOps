@@ -29,6 +29,7 @@ export interface RepairHost {
   provider?: ModelProvider;
   propose: Parameters<typeof generateRepairProposal>[0];
   onEvent?: AgentWorkflowStreamEventHandler;
+  signal?: AbortSignal;
   /** Trusted host seam for isolating deterministic failure cases in integration tests. */
   verify?: typeof verifyCandidate;
 }
@@ -161,7 +162,9 @@ async function execute(host: RepairHost, id: string, start: boolean) {
         }
       }
     }
-    const signal = AbortSignal.timeout(300_000);
+    const timeout = AbortSignal.timeout(300_000);
+    const signal = host.signal ? AbortSignal.any([timeout, host.signal]) : timeout;
+    signal.throwIfAborted();
     let executionId: string | undefined;
     const app = createOmega({ providers: [provider], askAgents: false, maxTurns: 1, modelRetry: false,
       journal: { store: new FileOmegaDurableTaskJournalStore(join(runDir, "tool-journal.json")), runId: id } });
@@ -203,6 +206,7 @@ export async function inspectRepairWorkflow(workspace: string, id: string) {
   return withStore(db, async (store) => {
     const record = await current(store, id);
     return { repairRunId: id, omegaRunId: record.id, omegaTraceId: record.traceId, status: record.status,
+      interrupted: typeof record.metadata?.[WORKFLOW_CHECKPOINT_RUNNING_METADATA_KEY] === "string",
       continuations: workflowRunContinuations(record), checkpointHistory: record.run.checkpoints.map(
         ({ id, phase, createdAt, completedNodeIds, nextNodeIds }) => ({ id, phase, createdAt, completedNodeIds, nextNodeIds })),
       evidence: record.status === "succeeded" ? record.run.output : undefined };

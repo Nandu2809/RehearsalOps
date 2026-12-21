@@ -13,7 +13,8 @@
     "repair:propose": "tsx src/repair/cli.ts",
     "repair:apply": "tsx src/repair/apply-cli.ts",
     "repair:verify": "tsx src/repair/verify-cli.ts",
-    "omega:repair": "tsx src/orchestrator/repair-cli.ts"
+    "omega:repair": "tsx src/orchestrator/repair-cli.ts",
+    "nightshift": "tsx src/scheduler/cli.ts"
   },
   "repository": {
     "type": "git",
