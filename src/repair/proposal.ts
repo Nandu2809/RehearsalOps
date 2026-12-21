@@ -49,8 +49,11 @@ export type RepairProposal = z.infer<typeof repairProposalSchema>;
 export const repairProposalOutputSchema = z.toJSONSchema(repairProposalSchema);
 
 export class RepairProposalError extends Error {
-  constructor(readonly code: "fixture" | "invalid-proposal" | "stale-source" | "proposal-id") {
+  readonly code: "fixture" | "invalid-proposal" | "stale-source" | "proposal-id";
+
+  constructor(code: RepairProposalError["code"]) {
     super(`Repair proposal rejected: ${code}`);
+    this.code = code;
     this.name = "RepairProposalError";
   }
 }

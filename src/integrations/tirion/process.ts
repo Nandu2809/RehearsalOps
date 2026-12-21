@@ -6,8 +6,11 @@ export type TirionErrorCode = "configuration" | "invalid-prompt" | "spawn" | "io
   "exit" | "security" | "unexpected-answer";
 
 export class TirionAdapterError extends Error {
-  constructor(readonly code: TirionErrorCode, field?: string) {
+  readonly code: TirionErrorCode;
+
+  constructor(code: TirionErrorCode, field?: string) {
     super(`Tirion adapter: ${code}${field ? ` (${field})` : ""}`);
+    this.code = code;
     this.name = "TirionAdapterError";
   }
 }

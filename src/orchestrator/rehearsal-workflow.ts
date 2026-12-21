@@ -107,8 +107,11 @@ function executionMetadata(run: AgentWorkflowRunOutput, scenarioId: string) {
 }
 
 export class RehearsalWorkflowError extends Error {
-  constructor(message: string, readonly execution: ReturnType<typeof executionMetadata>) {
+  readonly execution: ReturnType<typeof executionMetadata>;
+
+  constructor(message: string, execution: ReturnType<typeof executionMetadata>) {
     super(message);
+    this.execution = execution;
     this.name = "RehearsalWorkflowError";
   }
 }

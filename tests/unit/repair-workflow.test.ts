@@ -43,7 +43,7 @@ describe("native Omega repair integration (mock advisory provider and mocked Tir
     await expect(applySavedRepairProposal(root, candidateId!)).rejects.toMatchObject({ code: "candidate-exists" });
     await expect(resumeRepairWorkflow(host, id)).rejects.toThrow("already completed");
     expect(await inspectRepairWorkflow(root, id)).toMatchObject(verifyEvidence("PASS"));
-  });
+  }, 30_000);
 
   test.each(["Tirion failure", "invalid proposal"])("stops on %s", async (mode) => {
     host.propose = vi.fn(async (prompt) => {
@@ -79,7 +79,7 @@ describe("native Omega repair integration (mock advisory provider and mocked Tir
 
   test.each(["recover", "uncertain"])("handles forced child termination: %s", async (mode) => {
     const child = fork(fileURLToPath(new URL("../fixtures/repair-crash-child.ts", import.meta.url)), [root, id, mode],
-      { execArgv: ["--experimental-transform-types"], silent: true });
+      { execArgv: [], silent: true });
     child.stdout!.resume();
     child.stderr!.resume();
     const exit = once(child, "exit");

@@ -27,8 +27,9 @@ afterEach(async () => {
 });
 
 function launch(mode: string, root: string, id: string, scenario: string) {
+  // Match Vitest's native type stripping so subprocess coverage uses the same source offsets.
   const child = fork(fileURLToPath(new URL("../fixtures/recovery-child.ts", import.meta.url)),
-    [mode, root, id, scenario], { execArgv: ["--experimental-transform-types"], silent: true });
+    [mode, root, id, scenario], { execArgv: [], silent: true });
   children.add(child);
   const exit = once(child, "exit").finally(() => children.delete(child));
   let stderr = "";

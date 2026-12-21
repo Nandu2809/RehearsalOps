@@ -46,9 +46,12 @@ const savedSchema = z.object({
 });
 
 export class CandidateApplicationError extends Error {
-  constructor(readonly code: "invalid-id" | "invalid-proposal" | "stale-source" | "unexpected-source" |
-    "unsafe-path" | "candidate-exists") {
+  readonly code: "invalid-id" | "invalid-proposal" | "stale-source" | "unexpected-source" |
+    "unsafe-path" | "candidate-exists";
+
+  constructor(code: CandidateApplicationError["code"]) {
     super(`Candidate application rejected: ${code}`);
+    this.code = code;
     this.name = "CandidateApplicationError";
   }
 }

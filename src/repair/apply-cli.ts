@@ -12,7 +12,7 @@ async function main() {
   console.log(JSON.stringify(await applySavedRepairProposal(workspace, id), null, 2));
 }
 
-main().catch((error: unknown) => {
+await main().catch((error: unknown) => {
   console.error(error instanceof CandidateApplicationError ? error.message : "Unable to read or write candidate artifacts");
   process.exitCode = 1;
 });

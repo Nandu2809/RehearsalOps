@@ -15,7 +15,7 @@ async function main() {
   if (!report.repairVerified) process.exitCode = 1;
 }
 
-main().catch((error: unknown) => {
+await main().catch((error: unknown) => {
   console.error(error instanceof Error ? error.message : "Candidate verification failed");
   process.exitCode = 1;
 });

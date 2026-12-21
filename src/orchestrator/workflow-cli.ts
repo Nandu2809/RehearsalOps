@@ -34,7 +34,7 @@ async function main(): Promise<void> {
   console.log(JSON.stringify(result, null, 2));
 }
 
-main().catch((error: unknown) => {
+await main().catch((error: unknown) => {
   console.error(JSON.stringify({
     error: error instanceof Error ? error.message : String(error),
     ...(error instanceof RehearsalWorkflowError && { execution: error.execution }),

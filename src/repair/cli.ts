@@ -29,7 +29,7 @@ async function main() {
   }
 }
 
-main().catch((error: unknown) => {
+await main().catch((error: unknown) => {
   console.error(error instanceof TirionAdapterError || error instanceof RepairProposalError ? error.message : "Repair proposal failed");
   process.exitCode = 1;
 });
