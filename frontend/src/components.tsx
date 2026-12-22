@@ -1,11 +1,20 @@
 import type { ReactNode } from 'react';
 import type { Check, Status } from './data/contracts';
 
+const statusLabels: Record<Status, string> = {
+  verified: 'Verified',
+  warning: 'Attention',
+  failed: 'Failed',
+  running: 'In progress',
+  queued: 'Pending',
+  neutral: 'Recorded',
+};
+
 export function Badge({ status, children }: { status: Status; children?: ReactNode }) {
   return (
-    <span className={`badge ${status}`}>
-      <span className="badge-dot" aria-hidden="true" />
-      {children ?? status}
+    <span className={`status-tag status-${status}`}>
+      <span className="status-mark" aria-hidden="true" />
+      <span>{children ?? statusLabels[status]}</span>
     </span>
   );
 }
@@ -18,46 +27,46 @@ export function Panel({ title, note, action, children, className = '' }: {
   className?: string;
 }) {
   return (
-    <section className={`panel ${className}`.trim()}>
-      <div className="panel-head">
-        <div>
+    <section className={`desk-panel ${className}`.trim()}>
+      <div className="desk-panel-head">
+        <div className="desk-panel-title">
           <h2>{title}</h2>
-          {note && <p className="muted panel-note">{note}</p>}
+          {note && <p className="muted desk-panel-note">{note}</p>}
         </div>
-        {action && <div className="panel-action">{action}</div>}
+        {action && <div className="desk-panel-action">{action}</div>}
       </div>
-      <div className="panel-body">{children}</div>
+      <div className="desk-panel-body">{children}</div>
     </section>
   );
 }
 
-export function Metric({ label, value, hint, tone }: {
+export function StatItem({ label, value, detail, tone }: {
   label: string;
   value: ReactNode;
-  hint: string;
-  tone?: Status;
+  detail?: string;
+  tone?: 'verified' | 'failed' | 'warning';
 }) {
   return (
-    <div className={`panel metric${tone ? ` metric-${tone}` : ''}`}>
-      <p className="metric-label">{label}</p>
-      <strong className="metric-value">{value}</strong>
-      <small className="metric-hint">{hint}</small>
+    <div className={`stat-item${tone ? ` stat-${tone}` : ''}`}>
+      <span className="stat-label">{label}</span>
+      <strong className="stat-value">{value}</strong>
+      {detail && <span className="stat-detail">{detail}</span>}
     </div>
   );
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="empty">{children}</p>;
+  return <p className="empty-state">{children}</p>;
 }
 
 export function Checks({ checks }: { checks: Check[] }) {
   return checks.length ? (
-    <ul className="rows">
+    <ul className="ledger">
       {checks.map((check, index) => (
         <li key={`${check.name}-${index}`}>
-          <div className="row-copy">
+          <div className="ledger-main">
             <strong>{check.name}</strong>
-            <p className="muted">{check.result}</p>
+            <span className="muted">{check.result}</span>
           </div>
           <Badge status={check.status} />
         </li>
@@ -94,15 +103,15 @@ export function Meter({ label, value, limit, note }: {
             value={Math.min(value, limit)}
             max={limit}
           />
-          <p className="meter-foot muted">
+          <p className="meter-foot">
             {over
               ? `${value - limit} above reserved budget`
-              : `${remaining} remaining of ${limit} reserved`}
+              : `${remaining} remaining of ${limit} reserved cap`}
             {note ? ` · ${note}` : ''}
           </p>
         </>
       ) : (
-        <p className="meter-foot muted">No reserved budget limit specified.{note ? ` · ${note}` : ''}</p>
+        <p className="meter-foot">No reserved budget limit specified.{note ? ` · ${note}` : ''}</p>
       )}
     </div>
   );

@@ -1,24 +1,42 @@
 import { StrictMode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, ClipboardCheck, FileText, FlaskConical, Gauge, GitBranch, History, MoonStar, RefreshCw, ShieldCheck } from 'lucide-react';
+import {
+  ClipboardCheck,
+  FileText,
+  FlaskConical,
+  Gauge,
+  GitBranch,
+  History,
+  Menu,
+  RefreshCw,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import { Empty } from './components';
 import { loadShifts, recordedSource } from './data/api';
-import { MorningReportView } from './MorningReport';
 import type { DashboardSnapshot } from './data/contracts';
 import { demoSource } from './data/demo';
 import { useDashboard } from './data/useDashboard';
+import { MorningReportView } from './MorningReport';
 import { DemoReports, Lab, Mission, Observatory, Quality, Recovery, Review } from './views';
 import './styles.css';
 
 const pages = [
-  { id: 'mission', label: 'Mission Control', short: 'Mission', icon: Gauge, description: 'Track overnight execution, cycle outcomes, repair verification, and observed model budget.' },
-  { id: 'agents', label: 'Agent Observatory', short: 'Agents', icon: GitBranch, description: 'Trace Omega diagnosis, Tirion proposal, deterministic verification, and advisory review.' },
-  { id: 'lab', label: 'Reliability Lab', short: 'Lab', icon: FlaskConical, description: 'Compare baseline and candidate delivery outcomes, acceptance counts, and timeout behavior.' },
-  { id: 'review', label: 'Repair Review', short: 'Review', icon: ClipboardCheck, description: 'Inspect recorded diffs, integrity hashes, verification checks, and human review status.' },
-  { id: 'recovery', label: 'Recovery Explorer', short: 'Recovery', icon: History, description: 'Distinguish normal checkpoint persistence from interrupted and resumed execution.' },
-  { id: 'quality', label: 'Quality Center', short: 'Quality', icon: ShieldCheck, description: 'Inspect recorded SonarQube evidence, regression checks, and observed model usage.' },
-  { id: 'reports', label: 'Morning Report', short: 'Report', icon: FileText, description: 'Hand over the shift with recorded outcomes, follow-up actions, and evidence exports.' },
+  { id: 'mission', group: 'Shift operations', label: 'Mission Control', icon: Gauge, description: 'What happened during this shift, cycle coverage, repair status, and model budget.' },
+  { id: 'agents', group: 'Shift operations', label: 'Agent Observatory', icon: GitBranch, description: 'Ten-stage Omega workflow separating deterministic steps, Omega agents, and Tirion.' },
+  { id: 'lab', group: 'Shift operations', label: 'Reliability Lab', icon: FlaskConical, description: 'Before-and-after S01 and S02 behavior: attempts, accepted notifications, and timeouts.' },
+  { id: 'review', group: 'Engineering review', label: 'Repair Review', icon: ClipboardCheck, description: 'Candidate diff, source SHA-256 verification, and deterministic check outcomes.' },
+  { id: 'recovery', group: 'Engineering review', label: 'Recovery Explorer', icon: History, description: 'Checkpoint lineage, interruptions, continuations, and remaining work.' },
+  { id: 'quality', group: 'Engineering review', label: 'Quality Center', icon: ShieldCheck, description: 'Independent SonarQube repository quality, candidate readiness, and usage accounting.' },
+  { id: 'reports', group: 'Handover', label: 'Morning Report', icon: FileText, description: 'Deterministic shift handover with sanitized JSON, Markdown, and execution log exports.' },
 ] as const;
+
+const navGroupLabels = ['Shift operations', 'Engineering review', 'Handover'] as const;
+const navGroups = navGroupLabels.map((label) => ({
+  label,
+  items: pages.filter((item) => item.group === label),
+}));
+
 type Page = (typeof pages)[number]['id'];
 
 function subscribe(onChange: () => void) {
@@ -44,7 +62,7 @@ function View({ page, data, shiftId, provenance }: {
     case 'mission': return <Mission shift={data.shift} />;
     case 'agents': return <Observatory stages={data.stages} />;
     case 'lab': return <Lab scenarios={data.scenarios} />;
-    case 'review': return <Review repairs={data.repairs} />;
+    case 'review': return <Review repairs={data.repairs} quality={data.quality} />;
     case 'recovery': return <Recovery recoveries={data.recoveries} />;
     case 'quality': return <Quality quality={data.quality} budget={data.shift.budget} />;
     case 'reports': return provenance === 'recorded' && shiftId
@@ -57,10 +75,12 @@ function Dashboard({ demo }: { demo: boolean }) {
   const page = useSyncExternalStore(subscribe, activePage);
   const heading = useRef<HTMLHeadingElement>(null);
   const previousPage = useRef(page.id);
+  const [navOpen, setNavOpen] = useState(false);
 
   useEffect(() => {
     if (previousPage.current === page.id) return;
     previousPage.current = page.id;
+    setNavOpen(false);
     scrollPageToTop();
     heading.current?.focus({ preventScroll: true });
     const frame = requestAnimationFrame(scrollPageToTop);
@@ -91,132 +111,145 @@ function Dashboard({ demo }: { demo: boolean }) {
         Skip to content
       </a>
 
-      <aside className="sidebar" aria-label="Primary sidebar">
-        <div className="brand">
-          <div className="brand-icon" aria-hidden="true">
-            <Activity size={20} />
+      <aside className={`sidebar${navOpen ? ' sidebar-open' : ''}`} aria-label="Workspace navigation">
+        <div className="sidebar-brand-row">
+          <div className="brand">
+            <span className="brand-mark" aria-hidden="true">RO</span>
+            <div className="brand-copy">
+              <strong>RehearsalOps</strong>
+              <span>Overnight Reliability Desk</span>
+            </div>
           </div>
-          <div className="brand-copy">
-            <strong>RehearsalOps</strong>
-            <p>Reliability command center</p>
-          </div>
+          <button
+            type="button"
+            className="nav-toggle"
+            aria-expanded={navOpen}
+            aria-controls="primary-nav"
+            aria-label={navOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            onClick={() => setNavOpen((open) => !open)}
+          >
+            {navOpen ? <X aria-hidden="true" size={18} /> : <Menu aria-hidden="true" size={18} />}
+          </button>
         </div>
 
-        <nav aria-label="Dashboard">
-          <p className="eyebrow nav-label">OPERATIONS</p>
-          {pages.map(({ id, label, icon: Icon }) => {
-            const current = page.id === id;
-            return (
-              <a
-                key={id}
-                href={`#${id}`}
-                aria-current={current ? 'page' : undefined}
-                onClick={(event) => {
-                  if (current) {
-                    event.preventDefault();
-                    scrollPageToTop();
-                    heading.current?.focus({ preventScroll: true });
-                  }
-                }}
-              >
-                <Icon aria-hidden="true" size={17} />
-                <span>{label}</span>
-              </a>
-            );
-          })}
+        <nav id="primary-nav" className="sidebar-nav" aria-label="Dashboard sections">
+          {navGroups.map((group) => (
+            <div key={group.label} className="nav-group">
+              <p className="nav-group-label">{group.label}</p>
+              {group.items.map(({ id, label, icon: Icon }) => {
+                const current = page.id === id;
+                return (
+                  <a
+                    key={id}
+                    href={`#${id}`}
+                    aria-current={current ? 'page' : undefined}
+                    onClick={(event) => {
+                      setNavOpen(false);
+                      if (current) {
+                        event.preventDefault();
+                        scrollPageToTop();
+                        heading.current?.focus({ preventScroll: true });
+                      }
+                    }}
+                  >
+                    <Icon aria-hidden="true" size={16} strokeWidth={1.85} />
+                    <span>{label}</span>
+                  </a>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         <div className="sidebar-footer">
-          <MoonStar aria-hidden="true" size={15} />
-          <span>Overnight operations · Read-only</span>
+          <p className="sidebar-tagline">Rehearse failure. Verify recovery. Wake up with evidence.</p>
+          <span className="sidebar-readonly">Read-only workspace · localhost</span>
         </div>
       </aside>
 
       <main id="content" tabIndex={-1} className="main">
-        <header className="topline">
-          <div className="topline-crumb">
-            <span className="eyebrow">REHEARSALOPS</span>
-            <span className="topline-sep" aria-hidden="true">/</span>
-            <span className="topline-page">{page.label}</span>
+        <header className="topbar">
+          <div className="topbar-left">
+            <span className="topbar-section">{page.label}</span>
+            {!demo && selected && (
+              <label className="shift-select-inline" htmlFor="shift-select">
+                <span className="sr-only">Recorded shift</span>
+                <select
+                  id="shift-select"
+                  value={selected.id}
+                  onChange={(event) => setSelection(event.target.value)}
+                >
+                  {shifts.map(({ id, status }) => (
+                    <option key={id} value={id}>
+                      {id.slice(0, 8)}… · {status}
+                    </option>
+                  ))}
+                </select>
+                <span className="shift-count" aria-hidden="true">
+                  {shifts.length} indexed
+                </span>
+              </label>
+            )}
           </div>
-          <div className="topline-badges">
-            <span className={`mode ${demo ? 'mode-demo' : 'mode-recorded'}`}>
-              {demo ? 'DEMO FIXTURES' : 'RECORDED EVIDENCE'}
+          <div className="topbar-right">
+            <span className={`mode-label ${demo ? 'mode-demo' : 'mode-recorded'}`}>
+              {demo ? 'Demo fixtures' : 'Recorded evidence'}
             </span>
-            <span className="mode">READ ONLY</span>
+            <span className="mode-label">Read only</span>
           </div>
         </header>
 
-        <div className="content">
+        <div className="workspace">
           {demo && (
-            <div className="banner banner-warning mb-5" role="note">
-              <strong>DEMO DATA</strong>
-              <span>Illustrative fixtures only. Not evidence from an actual recorded execution.</span>
+            <div className="callout-bar callout-amber mb-5" role="note">
+              <strong>Demo fixtures active</strong>
+              <span>Illustrative data only — not evidence from a recorded execution. Exports are disabled.</span>
             </div>
           )}
 
-          <div className="page-heading">
+          <header className="page-head">
             <h1 ref={heading} tabIndex={-1}>{page.label}</h1>
-            <p className="muted page-description">{page.description}</p>
-          </div>
+            <p className="page-lead">{page.description}</p>
+          </header>
 
           {!demo && (
-            <div className="stack mb-6">
+            <>
               {catalog.state.kind === 'loading' && (
-                <p role="status" className="empty">Loading recorded shifts…</p>
+                <p role="status" className="empty-state mb-5">Loading recorded shifts…</p>
               )}
               {catalog.state.kind === 'error' && (
-                <div className="empty state-box" role="alert">
-                  <p>The recorded shifts could not be loaded from the read-only API.</p>
+                <div className="empty-state state-row mb-5" role="alert">
+                  <span>Recorded shifts could not be loaded from the read-only API. Demo fixtures are never substituted.</span>
                   <button className="btn" type="button" onClick={catalog.retry}>
                     <RefreshCw aria-hidden="true" size={14} /> Retry
                   </button>
                 </div>
               )}
               {catalog.state.kind === 'ready' && catalog.state.stale && (
-                <div className="banner banner-warning" role="status">
-                  <span>The shift list could not be refreshed. Showing the last loaded list.</span>
+                <div className="callout-bar callout-amber mb-5" role="status">
+                  <span>Shift list refresh failed. Showing the last loaded list.</span>
                   <button className="btn btn-sm" type="button" onClick={catalog.retry}>
                     <RefreshCw aria-hidden="true" size={14} /> Retry
                   </button>
                 </div>
               )}
               {catalog.state.kind === 'ready' && !shifts.length && (
-                <Empty>No recorded shifts are available.</Empty>
+                <Empty>No recorded shifts are available in this workspace.</Empty>
               )}
-              {selected && (
-                <div className="shift-bar">
-                  <label className="shift-selector" htmlFor="shift-select">
-                    <span className="eyebrow">RECORDED SHIFT</span>
-                    <select
-                      id="shift-select"
-                      value={selected.id}
-                      onChange={(event) => setSelection(event.target.value)}
-                    >
-                      {shifts.map(({ id, status }) => (
-                        <option key={id} value={id}>{id} · {status}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <span className="muted shift-count">
-                    {shifts.length} {shifts.length === 1 ? 'shift' : 'shifts'} indexed
-                  </span>
-                </div>
-              )}
-            </div>
+            </>
           )}
 
           {source && (
             <>
               {state.kind === 'loading' && (
-                <p role="status" className="empty">Loading dashboard snapshot…</p>
+                <p role="status" className="empty-state">Loading shift evidence…</p>
               )}
               {state.kind === 'empty' && (
-                <Empty>No dashboard snapshot is available.</Empty>
+                <Empty>No snapshot evidence is available for this shift.</Empty>
               )}
               {state.kind === 'error' && (
-                <div className="empty state-box" role="alert">
-                  <p>The dashboard snapshot could not be loaded. Demo fixtures are never substituted automatically.</p>
+                <div className="empty-state state-row" role="alert">
+                  <span>Snapshot evidence could not be loaded. Demo fixtures are never substituted automatically.</span>
                   <button className="btn" type="button" onClick={retry}>
                     <RefreshCw aria-hidden="true" size={14} /> Retry
                   </button>
@@ -225,8 +258,8 @@ function Dashboard({ demo }: { demo: boolean }) {
               {state.kind === 'ready' && (
                 <>
                   {state.stale && (
-                    <div className="banner banner-warning mb-5" role="status">
-                      <span>The snapshot could not be refreshed. Showing the last loaded snapshot for this shift.</span>
+                    <div className="callout-bar callout-amber mb-5" role="status">
+                      <span>Snapshot refresh failed. Showing the last loaded snapshot for this shift.</span>
                       <button className="btn btn-sm" type="button" onClick={retry}>
                         <RefreshCw aria-hidden="true" size={14} /> Retry
                       </button>
