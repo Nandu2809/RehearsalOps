@@ -132,6 +132,35 @@ The CI coverage command writes `coverage/lcov.info` for Sonar and `coverage/cove
 
 The quality gate assesses the repository, including the intentionally defective baseline fixture. It does not apply a repair or replace independent synthetic candidate verification (`npm run repair:verify -- <candidate-id>`). Likewise, a passing synthetic candidate does not establish that the repository passes its Sonar gate.
 
+## Step 3.5: read-only SonarQube quality evidence
+
+From the dashboard checkout, use Node.js 24 and supply `SONAR_TOKEN` through your shell's secret injection (a SonarQube Cloud token with permission to browse the project). Do not paste it in a command, commit it, or pass it to the dashboard server. Set `DASHBOARD_QUALITY_COMMIT` to the independently selected **full SHA of the main revision being evaluated**, not automatically to the dashboard checkout's HEAD.
+
+```powershell
+$env:DASHBOARD_QUALITY_COMMIT = '<trusted full main commit SHA>'
+npm.cmd run quality:collect
+Remove-Item Env:SONAR_TOKEN -ErrorAction SilentlyContinue
+npm.cmd run dashboard:api
+```
+
+The collector makes only HTTPS GET requests to the EU SonarQube Cloud v1 API. It reads the latest main analysis ID, SCM revision, and timestamp (`project_analyses/search`), reads the gate by analysis ID (`qualitygates/project_status`), and reads overall, line, and branch coverage (`measures/component`). Since component measures are current rather than analysis-ID-addressable, the collector rechecks the latest analysis ID and timestamp after reading them and rejects a change. Missing measures stay unavailable; no LCOV, agent claim, or demo result is substituted. References: [Cloud Web API](https://docs.sonarsource.com/sonarqube-cloud/appendices/web-api.md), [analysis response](https://sonarcloud.io/api/webservices/response_example?controller=api%2Fproject_analyses&action=search), [gate response](https://sonarcloud.io/api/webservices/response_example?controller=api%2Fqualitygates&action=project_status), and [measures response](https://sonarcloud.io/api/webservices/response_example?controller=api%2Fmeasures&action=component).
+
+The collector atomically replaces the Git-ignored `runtime/dashboard-quality.json` with a sanitized v2 record. It invalidates the previous record before fetching, so an unsuccessful refresh cannot leave a passing result in place. If interrupted and a `.lock` remains, remove it only after verifying no collector is running. The dashboard reads this file and makes no SonarQube requests. It rejects legacy v1 records; recollect rather than converting them. If the dashboard is configured with `DASHBOARD_EVIDENCE_WORKSPACE`, it must point at the workspace holding this file. Keep the runtime directory trusted: these local JSON records are validated but not signed.
+
+Repository quality readiness requires the expected SHA, a non-future analysis at most 24 hours old, an `OK` gate, and recorded overall coverage. Missing, malformed, stale, mismatched, or non-passing evidence blocks readiness; the collector exits nonzero when blocked or unable to collect. Line or branch coverage may be inapplicable and is not independently required. This does not grant release approval and is not a merge or deployment job. The existing CI scan and gate are unchanged.
+
+**Candidate isolation:** Omega's deterministic replays and Tirion's proposal are separate from SonarQube. A passing replay is not a candidate quality pass, and repository evidence cannot authorize a candidate. The current synthetic candidate artifact is not a scanned Git revision, so candidate quality stays blocked. [SonarQube Cloud branch analysis](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/branch-analysis/branch-analysis.md) supports non-main branch analysis on Team and Enterprise plans with a build-based scanner. A future authorized experiment could scan a dedicated branch or an isolated SonarQube project after materializing the exact verified candidate in an isolated checkout, gathering its own LCOV, preserving equivalent gate/profile settings, and binding evidence to both its Git SHA and recorded candidate digest. Never scan those bytes as the original project's main branch. No plan entitlement was checked, scanner run started, or candidate analysis configured here.
+
+## Step 3.6: morning handover
+
+With the read-only evidence API and frontend running against the intended evidence workspace, select a recorded shift and open **Morning Report**. The report is derived deterministically on each request; it does not call a model, start a scheduler, run a scanner, or change execution evidence. Demo fixtures cannot be exported.
+
+- `GET /api/shifts/<id>/report`: version 2 JSON handover (replaces the v1 rawer snapshot bundle).
+- `GET /api/shifts/<id>/report-markdown`: readable Markdown handover with the chronological log.
+- `GET /api/shifts/<id>/report-log`: version 2 JSON execution log only.
+
+Exports are sanitized projections, not raw dumps. They omit source diffs, raw errors, provider payloads, prompts, and journals. Numbered tables keep unknown data unavailable; a continuation without its own timestamp stays in the recovery lineage rather than being assigned a checkpoint timestamp. Each export reads current persisted evidence, so downloads taken at different times may differ. Shift span is wall-clock evidence, not continuous uptime. Reserved requests are caps, Tirion costs are estimates, and fixture replays do not establish production outcomes. Repository quality follows Step 3.5; candidate quality still requires a separate, candidate-bound analysis and human review remains outside the report.
+
 ## License
 
 RehearsalOps is licensed under the MIT License.

@@ -9,7 +9,7 @@ function outcome(r: Baseline): Outcome {
     timeouts: r.observedTimeoutCount, violations: r.invariantViolations };
 }
 
-export async function snapshot(storage: EvidenceStorage, id: string, commit?: string) {
+export async function shiftEvidence(storage: EvidenceStorage, id: string, commit?: string) {
   const state = await storage.shift(id);
   const reservations = state.cycles.flatMap((cycle) => cycle.repair ? [cycle.repair] : []);
   const workflows = (await Promise.all(reservations.map(async (repair) => {
@@ -19,6 +19,11 @@ export async function snapshot(storage: EvidenceStorage, id: string, commit?: st
           record.verification.verdict !== repair.outcome.verification.verdict)))) throw invalid();
     return record;
   }))).flatMap((record) => record ? [record] : []);
+  return { state, reservations, workflows, gate: await quality(storage, commit) };
+}
+
+export async function snapshot(storage: EvidenceStorage, id: string, commit?: string) {
+  const { state, reservations, workflows, gate } = await shiftEvidence(storage, id, commit);
   const latestVerified = workflows.slice().reverse().find((record) => record.verification !== null)?.verification;
   const baseline = latestVerified?.baselineResults ?? state.cycles.at(-1)?.baseline ?? [];
   const scenarios = baseline.map((result, index) => ({
@@ -32,7 +37,6 @@ export async function snapshot(storage: EvidenceStorage, id: string, commit?: st
     reservations.length && reservations.every((repair) => repair.outcome?.[key] != null)
       ? reservations.reduce((total, repair) => total + repair.outcome![key]!, 0) : null,
   ])) as Record<(typeof amountKeys)[number], number | null>;
-  const gate = await quality(storage, commit);
   const checks = workflows.flatMap((record) => record.checks);
   const verified = reservations.filter((repair) => repair.outcome?.verification.verdict === 'PASS').length;
   const costBasis = 'Recorded Tirion estimates only; excludes Omega and is not a provider bill.';
@@ -84,9 +88,5 @@ export async function snapshot(storage: EvidenceStorage, id: string, commit?: st
     },
     reports: [{ id, summary: `${completed} cycles completed; ${verified} candidates verified. Persisted status: ${state.status}.`, checks }],
   };
-  const cycles = state.cycles.map(({ id, slot, scheduledAt, startedAt, completedAt, baseline, verification, decision, repair }) => ({
-    id, slot, scheduledAt, startedAt, completedAt, baseline, verification, decision,
-    repair: repair ? { id: repair.id, status: repair.status, recovery: repair.recovery, verification: repair.outcome?.verification } : null,
-  }));
-  return { data, costs, cycles, workflows };
+  return data;
 }

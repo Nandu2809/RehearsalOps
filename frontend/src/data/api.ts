@@ -1,4 +1,5 @@
 import type { DashboardSnapshot, DashboardSource } from './contracts.js';
+import type { MorningReport } from './morning-report.js';
 
 export interface ShiftSummary { id: string; status: string; startedAt: number }
 
@@ -21,6 +22,10 @@ export function recordedSource(id: string): DashboardSource {
   return { provenance: 'recorded', load: (signal) => getJson<DashboardSnapshot>(shiftUrl(id), signal) };
 }
 
-export function reportUrl(id: string) {
-  return `${shiftUrl(id)}/report`;
+export function reportUrl(id: string, format: 'json' | 'markdown' | 'log' = 'json') {
+  return `${shiftUrl(id)}/${format === 'json' ? 'report' : `report-${format}`}`;
+}
+
+export function loadMorningReport(id: string, signal: AbortSignal) {
+  return getJson<MorningReport>(reportUrl(id), signal);
 }

@@ -1,19 +1,20 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { quality } from './quality.js';
-import { snapshot } from './snapshot.js';
+import { buildMorningReport, markdownReport } from './morning-report.js';
+import { shiftEvidence, snapshot } from './snapshot.js';
 import { EvidenceError, maxJson, uuid, type EvidenceStorage } from './storage.js';
 import { readRepair, workflow } from './workflows.js';
 
-function send(response: ServerResponse, status: number, body: unknown, filename?: string) {
-  const json = JSON.stringify(body);
-  if (Buffer.byteLength(json) > maxJson) throw new EvidenceError(413, 'response_too_large');
+function send(response: ServerResponse, status: number, body: unknown, filename?: string, markdown = false) {
+  const payload = markdown ? String(body) : JSON.stringify(body);
+  if (Buffer.byteLength(payload) > maxJson) throw new EvidenceError(413, 'response_too_large');
   response.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+    'Content-Type': markdown ? 'text/markdown; charset=utf-8' : 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
     'Cross-Origin-Resource-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
     ...(filename ? { 'Content-Disposition': `attachment; filename="${filename}"` } : {}),
   });
-  response.end(json);
+  response.end(payload);
 }
 
 function pathOf(request: IncomingMessage) {
@@ -40,10 +41,18 @@ async function handle(request: IncomingMessage, response: ServerResponse, storag
   }
   if (!['shifts', 'repairs', 'workflows'].includes(resource ?? '') || !identifier) throw new EvidenceError(404, 'route_not_found');
   if (!uuid.safeParse(identifier).success) throw new EvidenceError(400, 'invalid_identifier');
-  if (resource === 'shifts' && (!action || action === 'report')) {
-    const report = await snapshot(storage, identifier, commit);
-    return action ? send(response, 200, { version: 1, provenance: 'recorded', ...report }, `shift-${identifier}.json`)
-      : send(response, 200, report.data);
+  if (resource === 'shifts') {
+    if (!action) return send(response, 200, await snapshot(storage, identifier, commit));
+    if (action === 'report' || action === 'report-markdown' || action === 'report-log') {
+      const { state, workflows, gate } = await shiftEvidence(storage, identifier, commit);
+      const report = buildMorningReport(state, workflows, gate);
+      if (action === 'report-markdown') return send(response, 200, markdownReport(report), `shift-${identifier}.md`, true);
+      if (action === 'report-log') {
+        const { version, provenance, shiftId, sources, log } = report;
+        return send(response, 200, { version, provenance, shiftId, sources, log }, `shift-${identifier}-log.json`);
+      }
+      return send(response, 200, report, `shift-${identifier}.json`);
+    }
   }
   if (resource === 'repairs' && (!action || action === 'candidate' || action === 'checkpoints')) {
     const { checkpoints, continuations, candidate, ...repair } = await readRepair(storage, identifier);

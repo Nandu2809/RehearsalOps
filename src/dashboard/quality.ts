@@ -40,7 +40,7 @@ export function assessQuality(value: unknown, expected?: string, now = Date.now(
   const age = now - Date.parse(record.analyzedAt);
   const reason = record.commitSha !== expected ? 'Recorded analysis belongs to a different commit' :
     age < 0 ? 'Recorded analysis timestamp is in the future' : age > maxAgeMs ? 'Recorded analysis is older than 24 hours' : null;
-  if (reason) return { status: 'stale' as const, reason, commitSha: record.commitSha, readiness: blocked(reason) };
+  if (reason) return { status: 'stale' as const, reason, commitSha: record.commitSha, analyzedAt: record.analyzedAt, readiness: blocked(reason) };
   const readiness = record.gate !== 'OK' ? blocked(`SonarQube gate is ${record.gate}`) :
     record.coveragePercent === null ? blocked('Overall SonarQube coverage was not reported') :
       { status: 'ready' as const, reason: 'Fresh, matching repository analysis passed its quality gate' };

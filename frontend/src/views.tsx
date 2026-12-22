@@ -9,12 +9,10 @@ import {
   ChevronRight,
   Clock3,
   Copy,
-  Download,
   Eye,
   GitCommitHorizontal,
   History,
   Info,
-  Loader2,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -1023,11 +1021,6 @@ export function Quality({ quality, budget }: {
 /*  7. Evidence Reports                                                       */
 /* -------------------------------------------------------------------------- */
 
-function extractFilename(disposition: string | null, fallback: string) {
-  const match = disposition?.match(/filename="([A-Za-z0-9._-]+)"/);
-  return match?.[1] ?? fallback;
-}
-
 function summarizeChecks(checks: EvidenceCheck[]) {
   return {
     total: checks.length,
@@ -1037,99 +1030,12 @@ function summarizeChecks(checks: EvidenceCheck[]) {
   };
 }
 
-export function Reports({ reports, exportUrl, shiftId, provenance }: {
-  reports: DashboardSnapshot['reports'];
-  exportUrl?: string;
-  shiftId?: string;
-  provenance?: 'recorded' | 'demo';
-}) {
-  const [download, setDownload] = useState<
-    | { kind: 'idle' }
-    | { kind: 'loading' }
-    | { kind: 'done'; filename: string }
-    | { kind: 'error'; message: string }
-  >({ kind: 'idle' });
-
-  const isRecorded = provenance === 'recorded' && Boolean(exportUrl);
-
-  async function handleDownload() {
-    if (!exportUrl) return;
-    setDownload({ kind: 'loading' });
-    try {
-      const response = await fetch(exportUrl, { cache: 'no-store' });
-      if (!response.ok) throw new Error(`Export request failed (HTTP ${response.status}).`);
-      const blob = await response.blob();
-      const filename = extractFilename(
-        response.headers.get('content-disposition'),
-        `shift-${shiftId ?? 'evidence'}.json`,
-      );
-      const objectUrl = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = objectUrl;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-      setDownload({ kind: 'done', filename });
-    } catch (error) {
-      setDownload({
-        kind: 'error',
-        message: error instanceof Error ? error.message : 'Could not download report.',
-      });
-    }
-  }
+export function DemoReports({ reports }: { reports: DashboardSnapshot['reports'] }) {
 
   return (
     <div className="stack">
-      <Panel
-        title="Report export &amp; provenance"
-        note="JSON exports preserve recorded provenance, shift cycles, cost fields, and linked workflow records."
-        action={
-          <Badge status={isRecorded ? 'verified' : 'warning'}>
-            {isRecorded ? 'Recorded provenance' : 'Demo fixtures'}
-          </Badge>
-        }
-      >
-        <div className={`banner ${isRecorded ? 'banner-info' : 'banner-warning'}`}>
-          <Info aria-hidden="true" size={16} />
-          <span>
-            {isRecorded
-              ? 'Evidence below is read directly from the recorded read-only dashboard API for the selected shift.'
-              : 'Demo fixtures do not represent recorded execution evidence and cannot be exported as a shift report.'}
-          </span>
-        </div>
-
-        {exportUrl && (
-          <div className="export-row">
-            <button
-              className="btn"
-              type="button"
-              disabled={download.kind === 'loading'}
-              onClick={() => void handleDownload()}
-            >
-              {download.kind === 'loading' ? (
-                <Loader2 aria-hidden="true" size={15} className="spin" />
-              ) : (
-                <Download aria-hidden="true" size={15} />
-              )}
-              <span>{download.kind === 'loading' ? 'Preparing JSON export…' : 'Download shift report (JSON)'}</span>
-            </button>
-
-            {download.kind === 'done' && (
-              <span className="download-feedback download-ok" role="status">
-                <CheckCircle2 aria-hidden="true" size={15} />
-                Downloaded <code>{download.filename}</code>
-              </span>
-            )}
-            {download.kind === 'error' && (
-              <span className="download-feedback download-err" role="alert">
-                <AlertTriangle aria-hidden="true" size={15} />
-                {download.message}
-              </span>
-            )}
-          </div>
-        )}
+      <Panel title="Demo report" action={<Badge status="warning">Demo fixtures</Badge>}>
+        <Empty>Demo fixtures are not recorded evidence and cannot be exported as a shift report.</Empty>
       </Panel>
 
       {reports.length ? reports.map((report) => {

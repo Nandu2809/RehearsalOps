@@ -2,11 +2,12 @@ import { StrictMode, useEffect, useMemo, useRef, useState, useSyncExternalStore 
 import { createRoot } from 'react-dom/client';
 import { Activity, ClipboardCheck, FileText, FlaskConical, Gauge, GitBranch, History, MoonStar, RefreshCw, ShieldCheck } from 'lucide-react';
 import { Empty } from './components';
-import { loadShifts, recordedSource, reportUrl } from './data/api';
+import { loadShifts, recordedSource } from './data/api';
+import { MorningReportView } from './MorningReport';
 import type { DashboardSnapshot } from './data/contracts';
 import { demoSource } from './data/demo';
 import { useDashboard } from './data/useDashboard';
-import { Lab, Mission, Observatory, Quality, Recovery, Reports, Review } from './views';
+import { DemoReports, Lab, Mission, Observatory, Quality, Recovery, Review } from './views';
 import './styles.css';
 
 const pages = [
@@ -16,7 +17,7 @@ const pages = [
   { id: 'review', label: 'Repair Review', short: 'Review', icon: ClipboardCheck, description: 'Inspect recorded diffs, integrity hashes, verification checks, and human review status.' },
   { id: 'recovery', label: 'Recovery Explorer', short: 'Recovery', icon: History, description: 'Distinguish normal checkpoint persistence from interrupted and resumed execution.' },
   { id: 'quality', label: 'Quality Center', short: 'Quality', icon: ShieldCheck, description: 'Inspect recorded SonarQube evidence, regression checks, and observed model usage.' },
-  { id: 'reports', label: 'Evidence Reports', short: 'Reports', icon: FileText, description: 'Review shift summaries, verification records, and recorded evidence exports.' },
+  { id: 'reports', label: 'Morning Report', short: 'Report', icon: FileText, description: 'Hand over the shift with recorded outcomes, follow-up actions, and evidence exports.' },
 ] as const;
 type Page = (typeof pages)[number]['id'];
 
@@ -33,10 +34,9 @@ function scrollPageToTop() {
   document.body.scrollTop = 0;
 }
 
-function View({ page, data, exportUrl, shiftId, provenance }: {
+function View({ page, data, shiftId, provenance }: {
   page: Page;
   data: DashboardSnapshot;
-  exportUrl?: string;
   shiftId?: string;
   provenance: 'recorded' | 'demo';
 }) {
@@ -47,7 +47,9 @@ function View({ page, data, exportUrl, shiftId, provenance }: {
     case 'review': return <Review repairs={data.repairs} />;
     case 'recovery': return <Recovery recoveries={data.recoveries} />;
     case 'quality': return <Quality quality={data.quality} budget={data.shift.budget} />;
-    case 'reports': return <Reports reports={data.reports} exportUrl={exportUrl} shiftId={shiftId} provenance={provenance} />;
+    case 'reports': return provenance === 'recorded' && shiftId
+      ? <MorningReportView key={shiftId} shiftId={shiftId} />
+      : <DemoReports reports={data.reports} />;
   }
 }
 
@@ -233,7 +235,6 @@ function Dashboard({ demo }: { demo: boolean }) {
                   <View
                     page={page.id}
                     data={state.data}
-                    exportUrl={selected && reportUrl(selected.id)}
                     shiftId={selected?.id ?? state.data.shift.id}
                     provenance={source.provenance}
                   />

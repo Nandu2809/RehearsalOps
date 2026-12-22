@@ -45,6 +45,7 @@ function activeShift(): Shift {
 
 test('reads committed state while the active shift connection is open and exports evidence without modifying it', async () => {
   const state = activeShift();
+  state.cycles[0]!.baseline[0].invariantViolations.push('<script>private-provider-output</script>');
   const directory = await shiftRoot(root, true);
   const writer = await shiftDatabase(directory, state.id, true);
   try {
@@ -58,7 +59,21 @@ test('reads committed state while the active shift connection is open and export
       scenarios: [{ id: 'S01', candidate: null }, { id: 'S02', candidate: null }] });
     const report = await get(`/api/shifts/${state.id}/report`);
     expect(report.headers.get('content-disposition')).toContain(`shift-${state.id}.json`);
-    expect(await report.json()).toMatchObject({ version: 1, provenance: 'recorded' });
+    const exported = await report.json();
+    expect(JSON.stringify(exported)).not.toContain('private-provider-output');
+    expect(exported).toMatchObject({ version: 2, provenance: 'recorded', shiftId: state.id,
+      sections: expect.arrayContaining([expect.objectContaining({ id: 'executive' })]) });
+    const markdown = await get(`/api/shifts/${state.id}/report-markdown`);
+    expect(markdown.headers.get('content-type')).toContain('text/markdown');
+    expect(markdown.headers.get('content-disposition')).toContain(`shift-${state.id}.md`);
+    const markdownBody = await markdown.text();
+    expect(markdownBody).toContain('## Executive summary');
+    expect(markdownBody).not.toContain('private-provider-output');
+    const log = await get(`/api/shifts/${state.id}/report-log`);
+    expect(log.headers.get('content-disposition')).toContain(`shift-${state.id}-log.json`);
+    expect(await log.json()).toMatchObject({ version: 2, provenance: 'recorded', log: [
+      { type: 'shift-started' }, { type: 'cycle-started' },
+    ] });
     expect(await readFile(file)).toEqual(before);
     expect(await readdir(join(directory, state.id))).toEqual(['shift.sqlite']);
   } finally { writer.close(); }
