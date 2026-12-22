@@ -1,43 +1,151 @@
-RehearsalOps is an open-source overnight AI agent system for rehearsing and verifying background job reliability. It uses Tirion for development and Omega for agent orchestration. The project is currently under development.
+# RehearsalOps
 
-## Step 2.13: night shifts
+> **Rehearse failure. Verify recovery. Wake up with evidence.**
 
-Use Node.js 24 as in CI. For live repairs, start local Ollama with `qwen3:1.7b` available and set `REHEARSALOPS_TIRION_EXECUTABLE` to the trusted installed binary. No Docker is required. Do not run other heavy jobs on the same laptop during a shift.
+RehearsalOps is an open-source overnight autonomous reliability rehearsal system for background software jobs. Built for the **WeMakeDevs Night Shift** hackathon with **Sonar** (Tirion and SonarQube Cloud) and **Future AGI** (Omega), it reproduces known failure modes, coordinates bounded repair proposals, independently verifies candidate behavior, and produces a deterministic Morning Report handover.
+
+> **Current scope:** RehearsalOps currently targets a synthetic notification delivery fixture and known idempotency defects (`S01` and `S02`). It does not claim general-purpose production code repair, automatic deployment, or autonomous merging.
+
+---
+
+## Why RehearsalOps exists
+
+Background jobs often fail silently under retries, duplicate delivery, acknowledgement timeouts, and process interruptions. Generic AI coding agents can propose fixes, but an AI-generated explanation is not proof of correctness.
+
+RehearsalOps separates **advisory AI work** from **deterministic behavioral verification**:
+
+- **Omega** orchestrates the durable 10-stage workflow, advisory diagnosis, advisory review, checkpoints, and crash recovery.
+- **Tirion** acts as the controlled repair worker, producing schema-validated, bounded repair proposals under strict tool, sandbox, output, and request-budget limits.
+- **Deterministic engines** execute the defective baseline, apply the allowlisted change to an isolated copy, verify source SHA-256 hashes, and replay `S01`/`S02` plus regression checks with zero model calls.
+- **SonarQube Cloud** independently evaluates repository-level quality and coverage on `main`.
+- **Morning Report** produces a sanitized, deterministic handover in JSON, Markdown, and execution log formats without extra LLM requests.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Scheduler["Night Shift Scheduler\n(6h / 15m / 24 cycles)"] --> Engine["Deterministic Rehearsal\n(S01 & S02 Baseline)"]
+  Engine -->|"Known failure"| Omega["Omega Durable Workflow\n(SQLite Checkpointer + Journal)"]
+  Omega --> Diag["Omega Diagnosis\n(Advisory · Ollama qwen3:1.7b)"]
+  Diag --> Tirion["Tirion Repair Worker\n(Headless · Structured Schema)"]
+  Tirion --> Validate["Validate Proposal\n& Source SHA-256"]
+  Validate --> Apply["Isolated Candidate Copy\n(Original Untouched)"]
+  Apply --> Verify["Independent Deterministic\nVerification & Regressions"]
+  Verify --> Review["Omega Advisory Review\n(Human Review Required)"]
+  Review --> Report["Morning Report & Exports\n(JSON · Markdown · Log)"]
+  API["Read-Only Evidence API\n(localhost:4318)"] --> UI["Overnight Reliability Desk\n(React + Vite)"]
+  Sonar["SonarQube Cloud\n(Repository main CI)"] -.->|"Read-only collector"| API
+```
+
+### Component responsibilities
+
+| Stage / Component | Responsibility | Nature |
+| --- | --- | --- |
+| `input`, `validate`, `baseline` | Validate job input and run synthetic `S01`/`S02` baselines | Deterministic |
+| `diagnosis` | Analyze reproduced failure mode | AI advisory (Omega + local Ollama `qwen3:1.7b`) |
+| `propose` | Generate structured idempotency repair proposal | Controlled AI worker (Tirion headless CLI) |
+| `validate-proposal`, `apply` | Revalidate proposal, source hash, and write isolated copy | Deterministic |
+| `verify` | Replay `S01`/`S02` and five regression checks on staged candidate | Deterministic (no model call) |
+| `review` | Summarize verification evidence (never deploys/merges) | AI advisory (Omega) |
+| `report` | Persist outcome metadata and generate handover exports | Deterministic |
+
+---
+
+## Reliability rehearsal scenarios
+
+| Scenario | Description | Attempts | Expected Accepted | Defective Baseline Accepted | Timeouts |
+| --- | --- | :---: | :---: | :---: | :---: |
+| **S01** | Duplicate delivery | 2 | 1 | 2 | 0 |
+| **S02** | Acknowledgement timeout after acceptance | 2 | 1 | 2 | 1 |
+
+The known repair applies a stable idempotency key in an isolated candidate copy of the synthetic notification worker. The original intentionally defective fixture remains untouched on disk.
+
+Independent verification checks:
+- Both `S01` and `S02` achieve **2 attempts**, **1 accepted notification**, expected timeout count (**0** on `S01`, **1** on `S02`), and zero invariant violations.
+- Five regression checks: different notifications, repeated delivery, conflicting idempotency key, timeout behavior, and invalid jobs rejected at the Zod schema boundary.
+
+---
+
+## Prerequisites
+
+- **Node.js 24** (matches CI; required for `node:sqlite` and subprocess verification)
+- **Git**
+- For **offline tests, CI, and dashboard UI**: no Ollama, Tirion, Docker, or cloud tokens required.
+- For **live Omega workflows / night shifts**: local [Ollama](https://ollama.com/) with `qwen3:1.7b` installed.
+- For **live Tirion repair proposals**: trusted local Tirion CLI configured for `--output-schema`, passed via `REHEARSALOPS_TIRION_EXECUTABLE`.
+
+---
+
+## Setup & verification
 
 ```powershell
+# Install root dependencies (locked)
+npm.cmd ci
+
+# Install frontend dependencies (locked)
+npm.cmd --prefix frontend ci
+
+# Backend typecheck, tests, and CI coverage
+npm.cmd run typecheck
+npm.cmd test
+npm.cmd run test:coverage:ci
+
+# Frontend typecheck and production build
+npm.cmd --prefix frontend run typecheck
+npm.cmd --prefix frontend run build
+```
+
+---
+
+## Running RehearsalOps
+
+### 1. Offline night shift (no models or credentials)
+
+Runs real deterministic baselines in a 2-second window (500 ms intervals) with zero repair/model budget:
+
+```powershell
+npm.cmd run nightshift -- start --offline
+npm.cmd run nightshift -- inspect <shift-id>
+```
+
+### 2. Live autonomous night shift
+
+Default policy: **6 hours**, **15-minute interval**, **24 planned cycles**, **1 repair attempt**, **4 model requests**.
+
+```powershell
+$env:REHEARSALOPS_TIRION_EXECUTABLE = (Get-Command tirion -CommandType Application).Source
 npm.cmd run nightshift -- start
 npm.cmd run nightshift -- inspect <shift-id>
 npm.cmd run nightshift -- resume <shift-id>
-npm.cmd run nightshift -- start --offline
 ```
 
-Live defaults are **six hours**, a **15-minute interval**, **one repair attempt**, and **four model requests**. Override them with `--duration-ms`, `--interval-ms`, `--max-repair-attempts`, and `--max-model-requests` on `start` only. Durations and intervals are integer milliseconds (at least 100 ms, at most six hours); the interval must fit within the shift with no more than 720 planned cycles. Attempts are limited to 0–10 and model requests to 0–40. `--offline` defaults to a real two-second window at 500 ms intervals, requires both budgets to be zero, and does not launch Ollama or Tirion. It runs real deterministic baselines without creating a candidate.
+Override defaults on `start` only with `--duration-ms`, `--interval-ms`, `--max-repair-attempts`, and `--max-model-requests`. Missed intervals are skipped rather than replayed. Ctrl+C / SIGTERM pauses an idle shift while preserving its original deadline.
 
-Each cycle runs S01/S02. Only the known synthetic idempotency failure is eligible for repair, once per shift per failure fingerprint. Each dispatched repair reserves its full budget of four (two local Omega agent calls and Tirion's existing two-request cap). Reservations are never credited back after failure or restart. A completed repair records observed request and cost data where available; a reservation is an upper bound, not proof of usage. Subsequent cycles independently recheck the verified candidate and leave it awaiting human review. No merges or deployment are performed.
-
-`start` prints the shift ID to stderr after committing its initial state. Inspect reads `runtime/night-shifts/<shift-id>/shift.sqlite`; times are epoch milliseconds, and gaps in cycle slots indicate missed intervals. A separate SQLite writer lock prevents simultaneous night shifts in the same workspace and releases on process exit. The scheduler skips missed intervals rather than replaying them. A workflow gets only the remaining shift time (and still has its own five-minute cap). An already-dispatched local verification may finish slightly after the deadline; the recorded finish time reflects that. Ctrl+C or SIGTERM requests shutdown and leaves an idle shift paused; resume keeps its original deadline. If a repair was interrupted, the scheduler first inspects the original Omega run and delegates any continuation to Omega's checkpoint and replay guards. Missing or ambiguous recovery evidence is recorded as `needs-inspection`; inspect the shift and then `npm.cmd run omega:repair -- inspect <repair-run-id>` rather than launching a replacement. Shift state omits raw provider logs and credentials.
-
-## Step 2.10: durable rehearsal workflows
-
-Use Node.js 22.18+ and a local Ollama server with `qwen3:1.7b` installed. The workflow uses a 4096-token context, one concurrent node, and advisory-only agents (`repairPerformed: false`).
+### 3. Single durable Omega–Tirion repair
 
 ```powershell
-npm.cmd run omega:workflow -- S01
-npm.cmd run omega:workflow -- start S02
-npm.cmd run omega:workflow -- inspect <checkpoint-id>
-npm.cmd run omega:workflow -- resume <checkpoint-id>
+$env:REHEARSALOPS_TIRION_EXECUTABLE = (Get-Command tirion -CommandType Application).Source
+npm.cmd run omega:repair -- start
+npm.cmd run omega:repair -- inspect <id>
+npm.cmd run omega:repair -- resume <id>
 ```
 
-`start` (also the original `S01`/`S02` shorthand) prints a checkpoint ID to stderr before starting and a JSON report to stdout on success. Resume uses the saved scenario, not a new argument. The checkpoint ID locates the local folder and is distinct from Omega's original `runId`. The resumed report preserves `runId` and shows `resumedExecutionId`; `inspect` shows the checkpoint history and Omega continuation records. Omega represents an interrupted in-progress record as `failed` with an internal running marker; terminal failures without that marker are not automatically retried.
-
-Omega's synchronous checkpointer writes each superstep to `runtime/omega-workflows/<checkpoint-id>/runs.sqlite`. Its durable tool journal is `tool-journal.json` in that directory. `execution-lock.sqlite` is a separate SQLite writer lock held throughout a start or resume, released by the OS on process death. Do not delete or replace these files while a process is running. Runtime evidence is local and ignored by Git; do not copy it into tracked files. The non-CLI, unsaved workflow function uses `runtime/omega-workflows/ad-hoc-tool-journal.json` but does not keep resumable workflow checkpoints.
-
-### Reproduce a real process interruption (PowerShell)
-
-With local Ollama already running and the model available (`ollama list`), run from the project root:
+### 4. Standalone repair commands
 
 ```powershell
-Set-Location C:\Users\NANDU\Projects\RehearsalOps
+npm.cmd run tirion:smoke                 # Synthetic marker smoke test
+npm.cmd run repair:propose               # Structured proposal (saved to runtime/repair-proposals/)
+npm.cmd run repair:apply -- <proposal>   # Isolated copy + diff + manifest (no model call)
+npm.cmd run repair:verify -- <candidate> # Independent S01/S02 + 5 regressions (no model call)
+```
+
+### 5. Pull-the-plug crash recovery reproduction
+
+With local Ollama running `qwen3:1.7b`:
+
+```powershell
 $demo = Join-Path (New-Item -ItemType Directory -Force runtime).FullName ([guid]::NewGuid().ToString())
 New-Item -ItemType Directory $demo | Out-Null
 $stdout = Join-Path $demo 'start.stdout.log'
@@ -58,110 +166,88 @@ npm.cmd run omega:workflow -- resume $id
 npm.cmd run omega:workflow -- inspect $id
 ```
 
-The hold occurs before verification begins work and after the reference checkpoint is committed. The final report should have baseline `FAIL`, reference `PASS`, and `repairPerformed: false`. Repeat with `S02` if desired. The automated crash tests use a deterministic **mock provider**, not Ollama.
+The resumed run preserves the original `runId`, records `resumedExecutionId`, skips already-checkpointed nodes, and finishes with baseline `FAIL`, reference `PASS`, and `repairPerformed: false`. Recovery applies to process interruption on a local filesystem — not power loss or disk failure.
 
-**Replay and limits.** A node committed in a checkpoint is not executed again. A crash after a node starts but before its superstep snapshot commits can repeat uncheckpointed work, including a model request. Omega can reuse a committed tool-journal result for the same slot; an uncertain non-idempotent call can be refused rather than repeated. This is process-crash recovery on a local filesystem, not a guarantee against power loss, disk damage, or exactly-once external effects. A crash before the first checkpoint is not resumable. If the final node was checkpointed but Omega had not yet finalized the run, resume refuses to fall back to an earlier checkpoint and replay it. No graph-compatibility checks are bypassed.
+---
 
-## Step 2.11.3: controlled Tirion adapter
+## Dashboard: Overnight Reliability Desk
 
-The adapter in `src/integrations/tirion/` runs a single synthetic prompt through an installed Tirion CLI. It takes an absolute executable path and working directory from trusted host configuration; neither comes from the prompt or model output. It returns a validated, untrusted answer separately from an allowlisted execution receipt. It is not wired into the Omega rehearsal graph and does not edit code.
-
-Run the live smoke test from a regular PowerShell terminal with Tirion 0.5.0.983 already configured and authenticated:
+The frontend is a read-only React + Vite engineering workstation backed by the localhost-only evidence API (`127.0.0.1:4318`):
 
 ```powershell
-$env:REHEARSALOPS_TIRION_EXECUTABLE = (Get-Command tirion -CommandType Application).Source
-npm.cmd run tirion:smoke
+# Terminal 1: read-only evidence API
+$env:DASHBOARD_EVIDENCE_WORKSPACE = "C:\Users\NANDU\Projects\RehearsalOps"
+npm.cmd run dashboard:api
+
+# Terminal 2: frontend dev server (proxies /api -> 127.0.0.1:4318)
+npm.cmd --prefix frontend run dev
 ```
 
-Verify that the resolved executable is your trusted local installation before running it. The smoke uses only a synthetic marker prompt and the existing configured model route; it may consume provider usage and requires Tirion to write to its normal local session store. It prints the marker and sanitized evidence, not raw stdout, stderr, environment, or arbitrary model text. The adapter permits no tools, subagents, automatic memory saving, or approval bypass; it uses a 90-second CLI timeout and a 95-second parent deadline, captures at most 64 KiB per output stream, and does not retry. Missing accounting data is not treated as zero cost. Do not send secrets or private data through this adapter.
+Sections:
+- **Mission Control** — Shift overview, scheduled/completed/missed slots, separated baseline vs candidate strip, model budget, and persisted event timeline.
+- **Agent Observatory** — Interactive 10-stage workflow trace distinguishing deterministic steps, Omega diagnosis, Tirion proposal, isolated application, deterministic verification, advisory review, and reporting.
+- **Reliability Lab** — `S01` and `S02` paired comparison charts, accepted-notification reduction, timeout preservation, and invariant violations.
+- **Repair Review** — Unified diff with line numbers, source SHA-256 copy controls, deterministic verification checks, candidate quality status, and explicit *"not merged or deployed"* notice.
+- **Recovery Explorer** — Execution lineage distinguishing normal checkpoint persistence from recorded continuations.
+- **Quality Center** — Independent repository SonarQube gate/coverage (`quality.repositoryReadiness`), candidate readiness (`blocked` without isolated candidate analysis), regression checks, and model cost estimates.
+- **Morning Report** — Deterministic engineering handover with print layout and read-only downloads:
+  - `GET /api/shifts/<id>/report` (v2 JSON handover)
+  - `GET /api/shifts/<id>/report-markdown` (Markdown handover)
+  - `GET /api/shifts/<id>/report-log` (v2 JSON chronological execution log)
 
-## Step 2.11.4: structured repair proposal
+Explicit demo fixtures are available only via `?demo=1`. The dashboard never falls back from a failed API request to demo data, and demo fixtures cannot be exported.
+
+*Screenshots:* Add genuine screenshots captured from the running dashboard against recorded evidence before final submission. Do not substitute demo fixtures as completed live execution.
+
+---
+
+## SonarQube Cloud quality gate & evidence collector
+
+- **Project:** [`Nandu2809_RehearsalOps`](https://sonarcloud.io/project/overview?id=Nandu2809_RehearsalOps) (`organization: nandu2809`)
+- **CI workflow:** [`.github/workflows/quality.yml`](.github/workflows/quality.yml) runs `npm ci`, `npm run typecheck`, `npm run test:coverage:ci` (V8 LCOV over `src/**/*.ts`), and waits for the SonarQube Cloud quality gate on `main`, plus a separate `frontend` job running `npm ci`, `typecheck`, and `build`.
+- **Coverage scope note:** Backend `src/**/*.ts` is measured by `coverage/lcov.info`. Frontend source under `frontend/src/` is typechecked and built in CI and is not yet included in the backend LCOV report.
+
+To collect sanitized read-only quality evidence for the dashboard (requires `SONAR_TOKEN` injected securely into the shell process — never committed or passed to the dashboard server):
 
 ```powershell
-$env:REHEARSALOPS_TIRION_EXECUTABLE = (Get-Command tirion -CommandType Application).Source
-npm.cmd run repair:propose
-```
-
-Use a trusted installed Tirion and an already configured model route supporting `--output-schema`. The CLI sends only the synthetic defective declaration, service contract, and real S01/S02 defective-worker rehearsal results. It requires Tirion's native structured result, disables schema retries, and independently validates the proposal against a closed vocabulary of idempotency changes and checks. The proposal is bound to the SHA-256 of the worker file, and the file is checked again before acceptance. The corrected declaration is not sent.
-
-Accepted proposals and sanitized execution receipts are saved to `runtime/repair-proposals/` (Git-ignored). Expected improvements and suggested checks are not verified outcomes: no changes are applied or executed and `repairPerformed` stays `false`.
-
-## Step 2.11.5: apply a saved proposal to a separate candidate
-
-```powershell
-npm.cmd run repair:apply -- <proposal-id>
-```
-
-This command makes no model request. It revalidates the saved proposal and source hash, then makes one deterministic edit to a copy of the worker. The candidate source, unified diff, and manifest are written to `runtime/repair-candidates/<proposal-id>/`. The original is not edited. Existing candidate directories are never overwritten, including partial directories from an interrupted write. A manifest marks a completed application, not a verified repair: `candidateApplied` is `true` and `repairVerified` is `false`. The candidate preserves the original imports for review and is not run from the artifact directory.
-
-## Step 2.11.6: independently verify a candidate
-
-```powershell
-npm.cmd run repair:verify -- <candidate-id>
-```
-
-On Node.js 24, the verifier checks the saved proposal, manifest, both source hashes, exact source transformation, and unified diff before staging the fixture and trusted support modules in a temporary runtime directory. It runs both S01/S02 rehearsals and five regression checks without a model call. The invalid-job check exercises the existing Zod input boundary, not worker-side validation. Each completed run writes a separate `verification-*.json` report next to the candidate; the original application manifest is unchanged. A PASS verifies only the synthetic fixture candidate, not a deployed repair.
-
-## Step 2.11.7: durable Omega–Tirion repair
-
-From PowerShell, with local Ollama running `qwen3:1.7b` and a trusted Tirion installation already configured for structured output:
-
-```powershell
-$env:REHEARSALOPS_TIRION_EXECUTABLE = (Get-Command tirion -CommandType Application).Source; npm.cmd run omega:repair -- start
-```
-
-The CLI prints a storage ID before running. Use `npm.cmd run omega:repair -- inspect <id>` to inspect checkpoint history or `npm.cmd run omega:repair -- resume <id>` to continue an interrupted run. The native Omega SQLite checkpointer, execution lock, and durable tool journal are stored in `runtime/omega-repairs/<id>/`. Proposal and candidate files retain their existing locations. Completed work is not dispatched again. A reservation without a matching completed checkpoint blocks replay of the affected model or artifact-writing stage; inspect these runs rather than deleting the reservation. Recovery is for process interruption on a local filesystem, not a power-loss guarantee.
-
-Only deterministic candidate verification can mark this synthetic fixture candidate as verified. A PASS means awaiting human review, not merged or deployed. AI reviews are advisory text. The report includes the Tirion receipt with its available token and estimated cost accounting.
-
-## Step 2.12: SonarQube Cloud quality gate
-
-1. Import `Nandu2809/RehearsalOps` in SonarQube Cloud under organization `nandu2809` with project key `Nandu2809_RehearsalOps`. Select GitHub Actions (CI-based analysis) and turn off automatic analysis for this project. Keep the Sonar way quality gate unchanged.
-2. In GitHub, configure the repository Actions secret `SONAR_TOKEN` using a SonarQube Cloud token authorized to analyze this project. Only the scan step receives the secret. Do not put it in files or logs.
-3. After an authorized push to `main`, check **Actions → Repository quality**. The workflow can also be dispatched manually once available. It uses Ubuntu, Node.js 24, and full Git history. It installs locked dependencies, typechecks, runs the full offline regression suite, requires nonempty LCOV, then scans `src` as production and `tests` as tests. A failed gate or a gate wait exceeding 300 seconds fails the job. CI tests do not require Ollama, Tirion, or model credentials.
-
-Reproduce the checks locally with Node.js 24 (`npm.cmd` on Windows):
-
-```sh
-npm ci
-npm run typecheck
-npm run test:coverage:ci
-```
-
-The CI coverage command writes `coverage/lcov.info` for Sonar and `coverage/coverage-summary.json` for local review, and prints a text summary. It enables Vitest 5.1.2's V8 subprocess attachment because the durability tests fork Node workers. A forcibly terminated child may not flush coverage; native TypeScript loaded in a child may also trigger coverage remapping warnings. Neither limitation changes the test assertions.
-
-The quality gate assesses the repository, including the intentionally defective baseline fixture. It does not apply a repair or replace independent synthetic candidate verification (`npm run repair:verify -- <candidate-id>`). Likewise, a passing synthetic candidate does not establish that the repository passes its Sonar gate.
-
-## Step 3.5: read-only SonarQube quality evidence
-
-From the dashboard checkout, use Node.js 24 and supply `SONAR_TOKEN` through your shell's secret injection (a SonarQube Cloud token with permission to browse the project). Do not paste it in a command, commit it, or pass it to the dashboard server. Set `DASHBOARD_QUALITY_COMMIT` to the independently selected **full SHA of the main revision being evaluated**, not automatically to the dashboard checkout's HEAD.
-
-```powershell
-$env:DASHBOARD_QUALITY_COMMIT = '<trusted full main commit SHA>'
+$env:DASHBOARD_QUALITY_COMMIT = '<full 40-char main commit SHA>'
 npm.cmd run quality:collect
 Remove-Item Env:SONAR_TOKEN -ErrorAction SilentlyContinue
-npm.cmd run dashboard:api
 ```
 
-The collector makes only HTTPS GET requests to the EU SonarQube Cloud v1 API. It reads the latest main analysis ID, SCM revision, and timestamp (`project_analyses/search`), reads the gate by analysis ID (`qualitygates/project_status`), and reads overall, line, and branch coverage (`measures/component`). Since component measures are current rather than analysis-ID-addressable, the collector rechecks the latest analysis ID and timestamp after reading them and rejects a change. Missing measures stay unavailable; no LCOV, agent claim, or demo result is substituted. References: [Cloud Web API](https://docs.sonarsource.com/sonarqube-cloud/appendices/web-api.md), [analysis response](https://sonarcloud.io/api/webservices/response_example?controller=api%2Fproject_analyses&action=search), [gate response](https://sonarcloud.io/api/webservices/response_example?controller=api%2Fqualitygates&action=project_status), and [measures response](https://sonarcloud.io/api/webservices/response_example?controller=api%2Fmeasures&action=component).
+Missing, malformed, stale (>24h), mismatched-commit, or non-passing records block repository readiness. Candidate-level SonarQube quality remains **blocked** until an isolated candidate-bound analysis exists; passing synthetic replays never substitute for SonarQube.
 
-The collector atomically replaces the Git-ignored `runtime/dashboard-quality.json` with a sanitized v2 record. It invalidates the previous record before fetching, so an unsuccessful refresh cannot leave a passing result in place. If interrupted and a `.lock` remains, remove it only after verifying no collector is running. The dashboard reads this file and makes no SonarQube requests. It rejects legacy v1 records; recollect rather than converting them. If the dashboard is configured with `DASHBOARD_EVIDENCE_WORKSPACE`, it must point at the workspace holding this file. Keep the runtime directory trusted: these local JSON records are validated but not signed.
+---
 
-Repository quality readiness requires the expected SHA, a non-future analysis at most 24 hours old, an `OK` gate, and recorded overall coverage. Missing, malformed, stale, mismatched, or non-passing evidence blocks readiness; the collector exits nonzero when blocked or unable to collect. Line or branch coverage may be inapplicable and is not independently required. This does not grant release approval and is not a merge or deployment job. The existing CI scan and gate are unchanged.
+## Security & human review boundaries
 
-**Candidate isolation:** Omega's deterministic replays and Tirion's proposal are separate from SonarQube. A passing replay is not a candidate quality pass, and repository evidence cannot authorize a candidate. The current synthetic candidate artifact is not a scanned Git revision, so candidate quality stays blocked. [SonarQube Cloud branch analysis](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/branch-analysis/branch-analysis.md) supports non-main branch analysis on Team and Enterprise plans with a build-based scanner. A future authorized experiment could scan a dedicated branch or an isolated SonarQube project after materializing the exact verified candidate in an isolated checkout, gathering its own LCOV, preserving equivalent gate/profile settings, and binding evidence to both its Git SHA and recorded candidate digest. Never scan those bytes as the original project's main branch. No plan entitlement was checked, scanner run started, or candidate analysis configured here.
+- Read-only dashboard API binds strictly to `127.0.0.1:4318`, enforces `GET`-only, rejects cross-site origins, rejects symlinks/junctions, and sanitizes errors.
+- Tirion runs headless with restricted permissions, required sandbox, no subagents, no automatic memory saving, request/output/timeout limits, and strict Zod output validation.
+- Model output never writes directly to original source files, never runs arbitrary shell commands, never commits/pushes, and never deploys.
+- Runtime state (`runtime/`, SQLite databases, journals, proposals, candidates, coverage, `dist/`, `node_modules/`, `.env`) is Git-ignored and excluded from commits.
 
-## Step 3.6: morning handover
+---
 
-With the read-only evidence API and frontend running against the intended evidence workspace, select a recorded shift and open **Morning Report**. The report is derived deterministically on each request; it does not call a model, start a scheduler, run a scanner, or change execution evidence. Demo fixtures cannot be exported.
+## Current limitations
 
-- `GET /api/shifts/<id>/report`: version 2 JSON handover (replaces the v1 rawer snapshot bundle).
-- `GET /api/shifts/<id>/report-markdown`: readable Markdown handover with the chronological log.
-- `GET /api/shifts/<id>/report-log`: version 2 JSON execution log only.
+- Repairs are scoped exclusively to the synthetic notification delivery fixture and known idempotency defects.
+- **Six-hour continuous shift evidence:** As of December 22, 2026, two live 360-minute runs exist in local runtime storage but ended before completion (60 min / 5 cycles and 1.23 min / 1 cycle, both with expired deadlines). A qualifying continuous six-hour unattended run must still be completed and exported before submission.
+- **Candidate-level SonarQube analysis** is not configured; only repository `main` is scanned in CI.
+- **Frontend automated unit/browser test coverage** is not yet integrated into the backend V8 LCOV report.
+- **Crash recovery** covers local process interruption, not physical power loss or disk failure.
+- Costs shown are recorded Tirion estimates only (local Omega calls are excluded; not a provider bill).
 
-Exports are sanitized projections, not raw dumps. They omit source diffs, raw errors, provider payloads, prompts, and journals. Numbered tables keep unknown data unavailable; a continuation without its own timestamp stays in the recovery lineage rather than being assigned a checkpoint timestamp. Each export reads current persisted evidence, so downloads taken at different times may differ. Shift span is wall-clock evidence, not continuous uptime. Reserved requests are caps, Tirion costs are estimates, and fixture replays do not establish production outcomes. Repository quality follows Step 3.5; candidate quality still requires a separate, candidate-bound analysis and human review remains outside the report.
+---
+
+## Development tools disclosure
+
+- **Tirion** — primary coding agent inside the RehearsalOps repair workflow and development sessions.
+- **Antigravity** — engineering audit, dashboard redesign, validation, and documentation assistance.
+- **Local Ollama (`qwen3:1.7b`)** — local model backing Omega diagnosis and advisory review agents.
+- **SonarQube Cloud** — CI quality gate and coverage verification.
+
+---
 
 ## License
 
-RehearsalOps is licensed under the MIT License.
-See the LICENSE file for details.
+Licensed under the [MIT License](LICENSE). Built by **Madugundu Nanda Kishore** for the **WeMakeDevs Night Shift** hackathon.
