@@ -14,7 +14,9 @@
     "repair:apply": "tsx src/repair/apply-cli.ts",
     "repair:verify": "tsx src/repair/verify-cli.ts",
     "omega:repair": "tsx src/orchestrator/repair-cli.ts",
-    "nightshift": "tsx src/scheduler/cli.ts"
+    "nightshift": "tsx src/scheduler/cli.ts",
+    "dashboard:api": "tsx src/dashboard/server.ts",
+    "quality:collect": "tsx src/dashboard/collect-quality-cli.ts"
   },
   "repository": {
     "type": "git",
