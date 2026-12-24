@@ -93,3 +93,58 @@ describe("independent candidate verification (synthetic fixtures, no models)", (
     await expect(verifyCandidate(root, id)).rejects.toThrow("Candidate diff mismatch");
   });
 });
+
+import { certifyCandidate } from "../../src/contracts/certificate.js";
+import { verifyReceipt } from "../../src/contracts/replay.js";
+
+test("candidate certificate replays and rejects modified evidence or developer intent", async () => {
+  const contract = JSON.parse(await readFile(join(workspace, "reliability-contracts/notification-v1.json"), "utf8"));
+  const receipt = await certifyCandidate(root, id, contract);
+  expect(receipt.evaluation.passed).toBe(true);
+  expect(receipt.evaluation.checks).toHaveLength(6);
+  expect(receipt.evaluation.health).toHaveLength(8);
+  expect(receipt.evaluation.challenges.map(r => r.seed)).toEqual([1, 42, 65535]);
+  const replay = await certifyCandidate(root, id, contract);
+  verifyReceipt(JSON.parse(JSON.stringify(receipt)), replay);
+  const changed = await certifyCandidate(root, id, { ...contract, scenarios: ["S01"] });
+  expect(() => verifyReceipt(receipt, changed)).toThrow("differs");
+  receipt.evaluation.challenges[0]!.trace[0]!.outcome = "forged";
+  expect(() => verifyReceipt(receipt, replay)).toThrow("differs");
+});
+
+import { evidenceStatus } from "../../src/contracts/status.js";
+test("freshness separates unavailable, incompatible, invalid and stale from current", async () => {
+  const input = JSON.parse(await readFile(join(workspace, "reliability-contracts/notification-v2.json"), "utf8"));
+  const fresh = await certifyCandidate(root, id, input);
+  const copy = JSON.parse(JSON.stringify(fresh));
+  expect(evidenceStatus(copy, fresh)).toMatchObject({ state: "CURRENT", passed: true });
+  expect(evidenceStatus(undefined, fresh).state).toBe("UNAVAILABLE");
+  expect(evidenceStatus({ receiptVersion: 3 }, fresh).state).toBe("INCOMPATIBLE");
+  expect(evidenceStatus({ ...copy, nodeVersion: "different" }, fresh)).toEqual({ state: "STALE", reasons: ["nodeVersion"] });
+  copy.evaluation.passed = false;
+  expect(evidenceStatus(copy, fresh).state).toBe("INVALID");
+});
+
+import { releaseGate, requiredChecks } from "../../src/engine/release.js";
+test("release requires independently supplied checks bound to this exact receipt", async () => {
+  const input = JSON.parse(await readFile(join(workspace,"reliability-contracts/notification-v2.json"),"utf8"));
+  const receipt = await certifyCandidate(root,id,input);
+  const gate = await releaseGate(root,id,input,receipt);
+  expect(gate.verdict).toBe("BLOCKED");
+  expect(gate.missing).toContain("sonar");
+  const checks = gate.required.map(suite => ({suite, candidate:gate.candidateSourceSha256, revision:gate.revision,
+    result:"PASS", reference:"mock-host", receipt:gate.binding}));
+  expect((await releaseGate(root,id,input,receipt,checks)).verdict).toBe("PASS");
+  checks[0].result = "INCONCLUSIVE";
+  expect((await releaseGate(root,id,input,receipt,checks)).verdict).toBe("INCONCLUSIVE");
+  checks[0].result = "FAIL";
+  expect((await releaseGate(root,id,input,receipt,checks)).verdict).toBe("FAIL");
+  checks[0].receipt = "0".repeat(64);
+  expect((await releaseGate(root,id,input,receipt,checks)).verdict).toBe("BLOCKED");
+});
+test("risk policy is additive and conservative on unknown paths", () => {
+  expect(requiredChecks(["frontend/auth.ts"]).required).toEqual(expect.arrayContaining(["security-review","frontend","sonar"]));
+  expect(requiredChecks([]).required).toContain("consistency");
+  expect(requiredChecks(["worker.ts"],{worker:["frontend"]}).required).toEqual(expect.arrayContaining(["frontend","human-review"]));
+  expect(() => requiredChecks(["worker.ts"],{worker:["skip"]})).toThrow();
+});

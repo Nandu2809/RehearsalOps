@@ -17,10 +17,10 @@ const evidenceSchema = z.object({
   }) }),
 });
 
-function project(report: { omegaRunId: string; omegaTraceId: string; evidence: unknown }) {
+function project(report: { advisory?: unknown; omegaRunId: string; omegaTraceId: string; evidence: unknown }) {
   const { verification, tirionExecution } = evidenceSchema.parse(report.evidence);
   return outcomeSchema.parse({ omegaRunId: report.omegaRunId, omegaTraceId: report.omegaTraceId,
-    verification, omegaModelRequests: 2, tirionModelRequests: tirionExecution.providerRequestAttempts, ...tirionExecution.cost });
+    verification, omegaModelRequests: report.advisory === "rules" ? 0 : 2, tirionModelRequests: tirionExecution.providerRequestAttempts, ...tirionExecution.cost });
 }
 
 function localProvider(): ModelProvider {
@@ -63,7 +63,7 @@ export function schedulerHost(workspace: string, executablePath?: string,
       if (!propose) throw new Error("No live repair adapter configured");
       const bounded = AbortSignal.any([signal, AbortSignal.timeout(remainingMs)]);
       bounded.throwIfAborted();
-      const host = { workspace, provider: trustedTestHost?.provider ?? localProvider(), propose, signal: bounded };
+      const host = { workspace, live: !trustedTestHost, provider: trustedTestHost?.provider ?? localProvider(), propose, signal: bounded };
       return project(await (resume ? resumeRepairWorkflow : startRepairWorkflow)(host, id));
     },
   };

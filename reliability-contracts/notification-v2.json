@@ -1,0 +1,31 @@
+{
+  "version": 2,
+  "job": "notification-delivery",
+  "invariants": [
+    {
+      "id": "no-duplicates",
+      "rule": "at-most-one-acceptance-per-notification"
+    },
+    {
+      "id": "eventual-delivery",
+      "rule": "accepted-before-retry-budget-exhausted"
+    },
+    {
+      "id": "preserve-distinct",
+      "rule": "distinct-notifications-remain-independent"
+    }
+  ],
+  "failure_models": [
+    "normal",
+    "duplicate-delivery",
+    "acknowledgement-timeout",
+    "worker-restart",
+    "concurrent-retry",
+    "storage-interruption"
+  ],
+  "budget": {
+    "max_model_requests": 0,
+    "max_rehearsal_seconds": 30
+  },
+  "seed": 42
+}

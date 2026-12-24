@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "job": "notification-delivery",
+  "invariants": ["no-duplicate-acceptance", "bounded-retries", "preserve-timeout-semantics"],
+  "scenarios": ["S01", "S02"]
+}

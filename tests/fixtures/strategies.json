@@ -1,0 +1,5 @@
+{
+  "policy": {"simulate":true,"suggest":false,"allowedProviders":["human","tirion","coding-agent"],"maxRequests":0},
+  "intent":{"objective":"prevent-duplicates","preserve":["timeout","distinct","retry-count","normal-delivery"]},
+  "proposals":[{"provider":"human","strategy":"constant-key"},{"provider":"coding-agent","strategy":"suppress-timeout"},{"provider":"tirion","strategy":"notification-key"}]
+}

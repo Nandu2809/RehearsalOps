@@ -168,6 +168,7 @@ function Dashboard({ demo }: { demo: boolean }) {
       </aside>
 
       <main id="content" tabIndex={-1} className="main">
+        {!demo && <><ContractReceipt /><AssessmentPolicy /></>}
         <header className="topbar">
           <div className="topbar-left">
             <span className="topbar-section">{page.label}</span>
@@ -287,3 +288,5 @@ createRoot(document.getElementById('root')!).render(
     <Dashboard demo={demo} />
   </StrictMode>,
 );
+import { ContractReceipt } from './ContractReceipt';
+import { AssessmentPolicy } from './AssessmentPolicy';

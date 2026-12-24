@@ -27,7 +27,7 @@ export const verificationSchema = z.strictObject({
 }).refine((v) => (v.verdict === "PASS") === (v.humanReviewStatus === "awaiting-human-review"));
 export const outcomeSchema = z.strictObject({
   omegaRunId: z.string().min(1).max(256), omegaTraceId: z.string().min(1).max(256),
-  verification: verificationSchema, omegaModelRequests: z.literal(2), tirionModelRequests: z.int().min(0).max(2).nullable(),
+  verification: verificationSchema, omegaModelRequests: z.union([z.literal(0), z.literal(2)]), tirionModelRequests: z.int().min(0).max(2).nullable(),
   estimatedUsdMicros: count.nullable(), subscriptionCoveredUsdMicros: count.nullable(),
 });
 const repairSchema = z.strictObject({

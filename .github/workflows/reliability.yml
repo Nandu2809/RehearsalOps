@@ -1,0 +1,30 @@
+name: Offline reliability review
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - name: Review dependency impact
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node --import tsx src/engine/review-cli.ts review "$BASE"
+      - run: npm run typecheck
+      - run: npm test -- --maxWorkers=2
+      - name: Rehearse and independently replay the bounded repair
+        run: |
+          id=$(node --import tsx tests/fixtures/offline-candidate.ts)
+          node --import tsx src/contracts/certificate-cli.ts save "$id" reliability-contracts/notification-v2.json "runtime/$id.json"
+          node --import tsx src/contracts/certificate-cli.ts verify "$id" reliability-contracts/notification-v2.json "runtime/$id.json"
+      - run: npm ci --prefix frontend --ignore-scripts
+      - run: npm --prefix frontend run build

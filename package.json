@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "description": "Autonomous overnight reliability rehearsal agents for background software jobs.",
   "scripts": {
+    "build": "node scripts/build.mjs",
+    "qualify": "node scripts/qualify.mjs",
+    "reliability": "tsx src/reliability-cli.ts",
+    "contracts:rehearse": "tsx src/contracts/rehearse-cli.ts",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:coverage:ci": "vitest run --coverage --coverage.provider=v8 --coverage.autoAttachSubprocess --coverage.include=src/**/*.ts --coverage.reporter=lcov --coverage.reporter=text --coverage.reporter=json-summary",
@@ -31,6 +35,7 @@
   },
   "homepage": "https://github.com/Nandu2809/RehearsalOps#readme",
   "dependencies": {
+    "@babel/parser": "7.29.21",
     "@future-agi/omega-core": "1.8.0",
     "zod": "4.6.7"
   },

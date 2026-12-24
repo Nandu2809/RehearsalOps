@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "objective": "prevent-duplicates",
+  "source": "src/engine/notification-worker.ts",
+  "operation": "supply-delivery-idempotency-key",
+  "compatibility": "unchanged-public-api",
+  "preserve": ["timeout","distinct","retry-count","normal-delivery","job-identity"],
+  "forbidden": ["modify-tests","disable-retry","drop-notification"]
+}

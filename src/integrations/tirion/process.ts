@@ -64,7 +64,7 @@ export function runProcess(executable: string, cwd: string, prompt: string, time
     }
     const cancel = () => fail("cancelled");
     const timer = setTimeout(() => fail("timeout"), timeoutMs);
-    process.on("error", () => fail("spawn"));
+    process.on("error", () => fail(process.pid === undefined ? "spawn" : "io"));
     for (const stream of [process.stdin, process.stdout, process.stderr]) {
       stream.on("error", () => fail("io"));
     }

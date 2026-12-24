@@ -1,3 +1,6 @@
+import { compareBehavior, distinguish } from "../engine/intent.js";
+import { strengthen } from "../engine/challenger.js";
+import { simulate, standard } from "../engine/worlds.js";
 import { createHash } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createRequire, stripTypeScriptTypes } from "node:module";
@@ -72,7 +75,7 @@ export function verificationViolations(baseline: NotificationRehearsalResult[], 
 }
 
 const load = createRequire(import.meta.url);
-async function rehearse(runtime: string, original: Buffer, candidate: Buffer, root: string) {
+async function rehearse(runtime: string, original: Buffer, candidate: Buffer, root: string, extra?: unknown) {
   const temp = await mkdtemp(join(runtime, "repair-verification-"));
   try {
     await mkdir(join(temp, "engine"));
@@ -134,7 +137,12 @@ async function rehearse(runtime: string, original: Buffer, candidate: Buffer, ro
         return false;
       }) && service.getAttemptCount() === 0;
     });
-    return { baselineResults, candidateResults, regressionResults: checks };
+    const challenges = [1, 42, 65535].map(seed => exploreNotificationWorld(seed, worker));
+    const experiments = simulate(standard, () => worker);
+    const controls = simulate(standard, () => baselineWorker);
+    return { baselineResults, candidateResults, regressionResults: checks, challenges, experiments, controls, strengthening: strengthen(worker),
+      comparisons: compareBehavior(controls, experiments), hypotheses: distinguish(controls, experiments),
+      requested: extra === undefined ? [] : simulate(extra, () => worker) };
   } finally { await rm(temp, { recursive: true, force: true }); }
 }
 
@@ -161,12 +169,18 @@ export async function validateCandidateArtifacts(workspace: string, id: string) 
   return { root, original, candidate, originalSourceSha256, candidateSourceSha256, sourceDiff: diff.toString("utf8"), manifest };
 }
 
-export async function verifyCandidate(workspace: string, id: string) {
+export async function verifyCandidate(workspace: string, id: string, extra?: unknown) {
   const startedAt = new Date().toISOString();
   const start = performance.now();
   const { root, original, candidate, originalSourceSha256, candidateSourceSha256 } = await validateCandidateArtifacts(workspace, id);
-  const results = await rehearse(await checked(root, ["runtime"], false), original, candidate, root);
+  const results = await rehearse(await checked(root, ["runtime"], false), original, candidate, root, extra);
   const invariantViolations = verificationViolations(results.baselineResults, results.candidateResults, results.regressionResults);
+  if (results.comparisons.some(row => !row.passed)) invariantViolations.push("Behavior diverged from approved requirements");
+  if (!results.strengthening.passed) invariantViolations.push("Independent boundary or mutation check failed");
+  for (const world of results.challenges) {
+    invariantViolations.push(...world.violations.map(reason => `Seed ${world.seed}: ${reason}`));
+  }
+  for (const row of [...results.experiments, ...results.requested]) if (!row.passed) invariantViolations.push("Failure model " + row.model);
   const passed = invariantViolations.length === 0;
   const report = { candidateId: id, originalSourceSha256, candidateSourceSha256, ...results, invariantViolations,
     startedAt, completedAt: new Date().toISOString(), durationMs: Math.round(performance.now() - start),
@@ -174,3 +188,4 @@ export async function verifyCandidate(workspace: string, id: string) {
     repairPerformed: passed, repairVerified: passed, scope: "synthetic fixture candidate" as const };
   return report;
 }
+import { exploreNotificationWorld } from "../engine/explore.js";
